@@ -5,7 +5,7 @@
   const B = root.HaulingBoard;
   const $ = (id) => document.getElementById(id);
   const STORE = 'puzzle-maker/author';
-  const available = /^https?:$/.test(location.protocol); // 直接雙擊 index.html 時沒有後端可以連
+  const available = /^https?:$/.test(location.protocol) && root.top === root; // 雙擊 index.html 或嵌在別的頁面預覽時，沒有後端可以連
   const OFFLINE = '線上功能要在網站版才能使用。可以先匯出關卡，再到網站上匯入。';
 
   const author = loadAuthor();

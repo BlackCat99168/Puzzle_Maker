@@ -7,12 +7,12 @@ const samples = require('../js/samples.js');
 const level = (objects, floor) => E.parseLevel({
   game: E.GAME, version: 1, name: 't', objects, floor: floor || objects.map((r) => '.'.repeat(r.length)),
 });
-/** 依序行動後，把活著的物件畫回字串。 */
+/** 依序行動後，把活著的物件以現在的樣子畫回字串。 */
 function play(lv, ...steps) {
   let s = E.start(lv);
   for (const [h, d] of steps) s = E.move(lv, s, h, d) || s;
-  const rows = lv.objects.map((r) => [...r].map((c) => (E.isSolid(c) ? c : '.')));
-  for (const p of s.pieces) if (p.alive) rows[p.y][p.x] = p.ch;
+  const rows = lv.objects.map((r) => [...r].map((c) => (c === '#' ? c : '.')));
+  for (const p of s.pieces) if (p.alive) rows[p.y][p.x] = p.form;
   return { rows: rows.map((r) => r.join('')), state: s };
 }
 const after = (row, hero, dir, floor) => play(level([row], floor && [floor]), [hero, dir]).rows[0];
@@ -188,6 +188,93 @@ test('最後一隻怪物被門壓死時，怪物門同一步打開', () => {
 test('沒有移動成功就不會觸發怪物攻擊', () => {
   const lv = level(['1g']);
   assert.equal(E.move(lv, E.start(lv), '1', 'left'), null);
+});
+test('祭司不會被怪物殺死，也保護上下左右的隊友，斜角不保護', () => {
+  assert.equal(play(level(['4..g']), ['4', 'right'], ['4', 'right']).state.lost, false);
+  assert.equal(play(level(['>.4', '...']), ['4', 'down'], ['4', 'up']).state.lost, false);
+  const beside = play(level(['1.g', '.4.', '...']), ['1', 'right']).state;
+  assert.equal(beside.lost, false);
+  assert.deepEqual(beside.attacks[0].saved, [0]);
+  assert.equal(play(level(['1.g', '4..']), ['1', 'right']).state.lost, true);
+  assert.equal(play(level(['.2.g', '1...', '4...']), ['2', 'right'], ['4', 'up']).state.lost, true);
+});
+test('祭司擋下火焰，後面的人不會被燒到；離開後保護就消失', () => {
+  assert.equal(play(level(['>.4.1', '2....']), ['2', 'right']).state.lost, false);
+  assert.equal(play(level(['>.1..', '..4..', '.....']), ['4', 'down']).state.lost, true);
+});
+test('祭司不保護怪物，也擋不住關上的門', () => {
+  assert.equal(play(level(['1.4gg']), ['1', 'right']).rows[0], '.14..');
+  assert.equal(play(level(['1.', '4.', '..'], ['r.', 'R.', '..']), ['1', 'right']).state.lost, true);
+});
+test('詩人移動時，5x5 內的東西跟著走，範圍外的不動', () => {
+  const { rows } = play(level(['c......', '..c....', '...5...', '....g..', '......c', '...c...', '.......'].map((r) => r + '.')), ['5', 'right']);
+  assert.deepEqual(rows, ['c.......', '...c....', '....5...', '.....g..', '......c.', '...c....', '........']);
+  assert.equal(after('1c5.2..3', '5', 'right'), '.1c5.2.3');
+});
+test('詩人的能量場：被擋住的留在原地，後面的也跟著停', () => {
+  assert.deepEqual(play(level(['.cc#', '.5..']), ['5', 'right']).rows, ['.cc#', '..5.']);
+  assert.deepEqual(play(level(['.cT.', '.5..']), ['5', 'right']).rows, ['.cT.', '..5.']);
+  assert.deepEqual(play(fence(level(['.c..', '.5..']), 'v', 1, 0), ['5', 'right']).rows, ['.c..', '..5.']);
+  assert.deepEqual(play(level(['5..cc.']), ['5', 'right']).rows, ['.5.cc.']);
+});
+test('詩人自己走不動時，全部都不動', () => {
+  assert.deepEqual(play(level(['.c..', '.5#.']), ['5', 'right']).rows, ['.c..', '.5#.']);
+  assert.equal(after('5cc#', '5', 'right'), '5cc#');
+  assert.equal(after('5cc.', '5', 'right'), '.5cc');
+  assert.equal(after('5ccc.', '5', 'right'), '5ccc.');
+});
+test('德魯伊把英雄、怪物、樹叢變成水晶，再撞一次恢復', () => {
+  for (const ch of ['1', '>', 'T']) {
+    const once = play(level([`6${ch}..`]), ['6', 'right']);
+    assert.equal(once.rows[0], '6c..');
+    assert.equal(once.state.pieces[1].ch, ch);
+    assert.equal(play(level([`6${ch}..`]), ['6', 'right'], ['6', 'right']).rows[0], `6${ch}..`);
+  }
+  assert.equal(play(level(['6g']), ['6', 'right']).state.lost, false);
+  assert.equal(play(level(['6g']), ['6', 'right'], ['6', 'right']).state.lost, true); // 恢復後馬上攻擊
+});
+test('德魯伊撞普通水晶會變成樹叢；隔著鐵柵欄撞不到，也不能推', () => {
+  assert.equal(after('6c.', '6', 'right'), '6T.');
+  assert.equal(play(level(['6c.']), ['6', 'right'], ['6', 'right']).rows[0], '6c.');
+  const lv = fence(level(['61.']), 'v', 0, 0);
+  assert.equal(E.move(lv, E.start(lv), '6', 'right'), null);
+  assert.equal(after('6#', '6', 'right'), '6#');
+  assert.equal(after('6..', '6', 'right'), '.6.');
+});
+test('變成水晶的英雄可以被移動，但不能行動，也不算站上終點', () => {
+  const lv = level(['162..', '.....']);
+  const { rows, state } = play(lv, ['6', 'right'], ['6', 'down'], ['1', 'right'], ['1', 'right']);
+  assert.deepEqual(rows, ['..1c.', '.6...']);
+  assert.equal(E.move(lv, state, '2', 'right'), null);
+  const goals = level(['16', '..'], ['*.', '.*']);
+  assert.equal(play(goals, ['6', 'down']).state.won, true);
+  assert.equal(play(goals, ['6', 'left'], ['6', 'down']).state.won, false);
+});
+test('水晶化的怪物不攻擊、擋得住火焰，也不算活著', () => {
+  const { rows, state } = play(level(['>.g1', '..6.', '....']), ['6', 'up'], ['6', 'down']);
+  assert.deepEqual(rows, ['>.c1', '....', '..6.']);
+  assert.equal(state.lost, false);
+  assert.equal(state.open.m, false); // 火龍還活著
+  assert.equal(play(level(['6g']), ['6', 'right']).state.open.m, true);
+});
+test('水晶化的英雄被門壓碎就算失敗', () => {
+  assert.equal(play(level(['621', '...'], ['.Rr', '...']), ['6', 'right'], ['1', 'down']).state.lost, true);
+});
+test('怪物在怪物門裡恢復原狀，會被關上的門壓死，門再打開', () => {
+  const lv = level(['1.g..', '..6.4'], ['...M.', '.....']);
+  const { state } = play(lv, ['6', 'up'], ['1', 'right'], ['1', 'right'], ['1', 'left'], ['6', 'right'], ['6', 'up']);
+  assert.equal(state.pieces.find((p) => p.ch === 'g').death, 'door');
+  assert.equal(state.open.m, true);
+  assert.equal(state.lost, false);
+});
+test('樹叢變成的水晶可以推走，也能壓住壓力板', () => {
+  const { rows, state } = play(level(['1T..', '6...'], ['..r.', '....']), ['6', 'right'], ['6', 'up'], ['1', 'right']);
+  assert.deepEqual(rows, ['.1c.', '.6..']);
+  assert.equal(state.open.r, true);
+});
+test('通關紀錄支援新角色', () => {
+  assert.equal(E.replay(level(['4.5.6.'], ['*.*..*']), '6r').won, true);
+  assert.equal(E.replay(level(['1.'], ['.*']), '7r'), null);
 });
 test('所有英雄都站上終點才通關', () => {
   const lv = level(['1..2.'], ['.*..*']);

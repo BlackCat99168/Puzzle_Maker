@@ -56,6 +56,8 @@ header {
 #play-board { box-shadow: 0 0 0 10px var(--panel), 0 18px 40px 8px #0008; }
 #play-board .piece { transition: transform .13s ease-out, opacity .2s; cursor: pointer; }
 #play-board .piece.active { filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 5px #fff); }
+.field { pointer-events: none; }
+.field rect { fill: #9b3fe0; fill-opacity: .24; stroke: #7a22c4; stroke-width: 6; stroke-dasharray: 22 12; }
 .threats rect { fill: #f2601d; opacity: .16; }
 .effects { pointer-events: none; }
 .flash { animation: fade .7s ease-in forwards; }
