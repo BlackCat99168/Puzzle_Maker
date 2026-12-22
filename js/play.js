@@ -8,6 +8,9 @@
     1: '推動前方整排物件',
     2: '拉動身後的物件',
     3: '和前方第一個物件交換',
+    4: '不怕怪物，保護相鄰隊友',
+    5: '帶著 5×5 內的物件走',
+    6: '把撞到的東西變成水晶',
   };
   const DEATHS = {
     fire: ['被火龍燒死了', '每走一步，火龍都會朝面向噴火。'],
@@ -26,6 +29,8 @@
   let active = null;
 
   const now = () => history[history.length - 1];
+  /** 變成水晶的英雄還在名單上，但不能操作。 */
+  const canAct = (hero) => now().pieces.some((p) => p.form === hero && p.alive);
   const heroes = () => now().pieces.filter((p) => E.isHero(p.ch)).map((p) => p.ch).sort();
 
   function open(next, item = null) {
@@ -47,7 +52,8 @@
 
   function undo() {
     if (history.length < 2) return;
-    history.pop();
+    const undone = history.pop();
+    if (!canAct(active)) active = undone.by[0];
     render();
   }
 
@@ -59,13 +65,14 @@
   }
 
   function select(hero) {
-    if (!heroes().includes(hero)) return;
+    if (!canAct(hero)) return;
     active = hero;
     render();
   }
 
   function cycle(step) {
-    const list = heroes();
+    const list = heroes().filter(canAct);
+    if (!list.length) return;
     select(list[(list.indexOf(active) + step + list.length) % list.length]);
   }
 
@@ -75,11 +82,11 @@
     $('play-name').textContent = level.name || '未命名關卡';
     const monsters = state.pieces.filter((p) => E.isMonster(p.ch));
     $('steps').textContent = `${history.length - 1} 步${
-      monsters.length ? `，剩 ${monsters.filter((p) => p.alive).length} 隻怪物` : ''}`;
+      monsters.length ? `，剩 ${monsters.filter((p) => p.alive && p.form === p.ch).length} 隻怪物` : ''}`;
     $('play-undo').disabled = history.length < 2;
     $('restart').disabled = history.length < 2;
-    $('heroes').innerHTML = heroes().map((h) => `<button type="button" data-hero="${h}" aria-pressed="${h === active}">${
-      B.icon('objects', h)}<span>${E.HERO_NAMES[h]}<small>${INFO[h]}</small></span></button>`).join('');
+    $('heroes').innerHTML = heroes().map((h) => `<button type="button" data-hero="${h}" aria-pressed="${h === active}"${canAct(h) ? '' : ' disabled'}>${
+      B.icon('objects', h)}<span>${E.HERO_NAMES[h]}<small>${canAct(h) || state.lost ? INFO[h] : '變成水晶了'}</small></span></button>`).join('');
     renderResult(state);
   }
 
@@ -114,7 +121,7 @@
       return;
     }
     if (e.altKey) return;
-    const digit = /^(?:Digit|Numpad)([123])$/.exec(e.code);
+    const digit = /^(?:Digit|Numpad)([1-6])$/.exec(e.code);
     if (KEYS[e.code]) { e.preventDefault(); go(KEYS[e.code]); }
     else if (digit) select(digit[1]);
     else if (e.code === 'Tab') { e.preventDefault(); cycle(e.shiftKey ? -1 : 1); }
@@ -137,7 +144,7 @@
   board.addEventListener('click', (e) => {
     const cell = B.cellAt(board, level, e);
     const piece = cell && now().pieces.find((p) => p.alive && p.x === cell.x && p.y === cell.y);
-    if (piece) select(piece.ch);
+    if (piece) select(piece.form);
   });
 
   root.Play = { open, onKey };
