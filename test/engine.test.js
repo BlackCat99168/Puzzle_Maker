@@ -272,6 +272,67 @@ test('樹叢變成的水晶可以推走，也能壓住壓力板', () => {
   assert.deepEqual(rows, ['.1c.', '.6..']);
   assert.equal(state.open.r, true);
 });
+test('任何英雄都不能自己走進水裡', () => {
+  for (const h of '123456') {
+    const lv = level([`${h}.`], ['.~']);
+    assert.equal(E.move(lv, E.start(lv), h, 'right'), null, h);
+  }
+});
+test('水晶被推下水會把水填成地面，之後可以走過去', () => {
+  const lv = level(['1c...'], ['..~..']);
+  const { rows, state } = play(lv, ['1', 'right']);
+  assert.equal(rows[0], '.1...');
+  assert.deepEqual(state.filled, ['2,0']);
+  assert.equal(state.lost, false);
+  assert.equal(play(lv, ['1', 'right'], ['1', 'right'], ['1', 'right']).rows[0], '...1.');
+  assert.deepEqual(E.start(lv).filled, []);
+});
+test('一次只填一格：兩格寬的水要兩個水晶', () => {
+  const lv = level(['1cc....'], ['...~~..']);
+  assert.equal(play(lv, ['1', 'right']).rows[0], '.1c....');
+  assert.equal(play(lv, ['1', 'right'], ['1', 'right']).rows[0], '..1c...');
+  assert.deepEqual(play(lv, ['1', 'right'], ['1', 'right'], ['1', 'right']).state.filled, ['3,0', '4,0']);
+});
+test('怪物被推下水會死，水還在，怪物門打開', () => {
+  const { rows, state } = play(level(['1c>..'], ['...~M']), ['1', 'right']);
+  assert.equal(rows[0], '.1c..');
+  assert.equal(state.pieces.find((p) => p.ch === '>').death, 'water');
+  assert.deepEqual(state.filled, []);
+  assert.equal(state.open.m, true);
+});
+test('落水的哥布林會先和相鄰的怪物同歸於盡', () => {
+  const { state } = play(level(['1cg.g'], ['...~.']), ['1', 'right']);
+  assert.equal(state.pieces.filter((p) => p.ch === 'g' && p.alive).length, 0);
+});
+test('英雄被推下水或被詩人帶下水會淹死，算失敗', () => {
+  for (const s of [play(level(['12.'], ['..~']), ['1', 'right']), play(level(['5..', '1..'], ['...', '.~.']), ['5', 'right'])]) {
+    assert.equal(s.state.lost, true);
+    assert.equal(s.state.pieces.find((p) => p.death).death, 'water');
+  }
+});
+test('詩人把水晶帶下水也會填平；詩人前面是水就全部不動', () => {
+  assert.deepEqual(play(level(['5..', 'c..'], ['...', '.~.']), ['5', 'right']).state.filled, ['1,1']);
+  assert.deepEqual(play(level(['5..', 'c..'], ['.~.', '...']), ['5', 'right']).rows, ['5..', 'c..']);
+});
+test('水晶化的怪物和樹叢可以填水；水晶化的英雄沉下去算失敗', () => {
+  for (const [ch, lost] of [['g', false], ['T', false], ['2', true]]) {
+    const { state } = play(level([`1${ch}.`, '.6.'], ['..~', '...']), ['6', 'up'], ['1', 'right']);
+    assert.deepEqual(state.filled, ['2,0'], ch);
+    assert.equal(state.lost, lost, ch);
+  }
+});
+test('法師可以隔著水交換，火焰可以越過水面', () => {
+  assert.equal(after('3..c', '3', 'right', '.~~.'), 'c..3');
+  assert.equal(play(level(['>..g', '1...'], ['.~~.', '....']), ['1', 'down']).state.pieces[1].alive, true);
+  assert.equal(play(level(['>..g', '1...'], ['.~~.', '....']), ['1', 'right']).state.pieces[1].death, 'fire');
+});
+test('水面上不能放東西，互相取代', () => {
+  assert.throws(() => level(['c'], ['~']));
+  const water = E.place(level(['c.']), 0, 0, 'floor', '~');
+  assert.deepEqual([water.objects, water.floor], [['..'], ['~.']]);
+  const back = E.place(water, 0, 0, 'objects', 'g');
+  assert.deepEqual([back.objects, back.floor], [['g.'], ['..']]);
+});
 test('通關紀錄支援新角色', () => {
   assert.equal(E.replay(level(['4.5.6.'], ['*.*..*']), '6r').won, true);
   assert.equal(E.replay(level(['1.'], ['.*']), '7r'), null);
