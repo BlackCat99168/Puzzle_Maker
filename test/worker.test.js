@@ -52,12 +52,12 @@ test('真的通關才能發布，發布後別人看得到', async () => {
 });
 
 test('用祭司、詩人、德魯伊通關的關卡也能發布', async () => {
-  // 德魯伊把樹叢變成水晶，詩人帶著大家往右一格
-  const body = { level: level('456T.', '.***.'), author: '小明', moves: '6r5r' };
+  // 德魯伊把樹叢變成水晶，詩人帶著大家往右走四格
+  const body = { level: level('456T....', '....***.'), author: '小明', moves: '6r5r5r5r5r' };
   const { status, id } = await call('POST', '', body);
   assert.equal(status, 201);
-  assert.equal((await call('GET', `/${id}`)).level.objects[0], '456T.');
-  assert.equal((await call('POST', '', { ...body, moves: '5r' })).status, 422, '樹叢沒變成水晶就走不動');
+  assert.equal((await call('GET', `/${id}`)).level.objects[0], '456T....');
+  assert.equal((await call('POST', '', { ...body, moves: '5r5r5r5r' })).status, 422, '樹叢沒變成水晶就走不動');
 });
 
 test('假的通關紀錄都會被拒絕', async () => {
