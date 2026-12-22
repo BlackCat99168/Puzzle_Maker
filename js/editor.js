@@ -41,12 +41,17 @@
 
   const level = () => store.levels[store.current];
 
+  /** onlineId 是這個關卡在線上的編號，只存在這個瀏覽器，不屬於關卡格式。 */
+  function withLink({ onlineId: _, ...lv }, id) {
+    return typeof id === 'string' ? { ...lv, onlineId: id } : lv;
+  }
+
   // ---------- 儲存 ----------
 
   function load() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORE));
-      const levels = saved.levels.map((l) => E.parseLevel(l));
+      const levels = saved.levels.map((l) => withLink(E.parseLevel(l), l.onlineId));
       if (levels.length) return { levels, current: levels[saved.current] ? saved.current : 0 };
     } catch { /* 沒有存檔、存檔損壞或瀏覽器不允許儲存：從範例開始 */ }
     return { levels: root.HaulingSamples.map((l) => E.parseLevel(l)), current: 0 };
@@ -344,7 +349,7 @@
   $('redo').onclick = redo;
   $('clear').onclick = () => {
     const lv = level();
-    change(E.createLevel(lv.name, E.widthOf(lv), E.heightOf(lv)));
+    change(withLink(E.createLevel(lv.name, E.widthOf(lv), E.heightOf(lv)), lv.onlineId));
   };
   $('level-name').addEventListener('input', (e) => {
     // 名稱不進復原紀錄，避免每打一個字就佔一步。
@@ -362,7 +367,7 @@
   });
 
   $('new-level').onclick = () => addLevel(E.createLevel(`關卡 ${store.levels.length + 1}`, 8, 7));
-  $('copy-level').onclick = () => addLevel({ ...level(), name: `${level().name}（副本）`.slice(0, 60) });
+  $('copy-level').onclick = () => addLevel(withLink({ ...level(), name: `${level().name}（副本）`.slice(0, 60) }));
   $('delete-level').onclick = () => {
     openDialog({
       title: '刪除關卡',
@@ -390,10 +395,41 @@
     $('dialog').showModal();
   }
 
+  // ---------- 和線上關卡的對應 ----------
+
+  $('publish-level').onclick = () => {
+    if (!root.Online.available) return root.App.toast(root.Online.OFFLINE);
+    root.App.setMode('play');
+    if (!$('play').hidden) root.App.toast('自己通關一次，就能發布這個關卡。');
+  };
+
+  /** 剛發布的就是目前的關卡。復原紀錄也要記住編號，復原之後才還是同一個線上關卡。 */
+  function published(id, name) {
+    store.levels[store.current] = { ...withLink(level(), id), name };
+    undoStack = undoStack.map((l) => withLink(l, id));
+    redoStack = redoStack.map((l) => withLink(l, id));
+    save();
+  }
+
+  function unlink(id) {
+    const drop = (l) => (l.onlineId === id ? withLink(l) : l);
+    store.levels = store.levels.map(drop);
+    undoStack = undoStack.map(drop);
+    redoStack = redoStack.map(drop);
+    save();
+  }
+
+  /** 修改自己的線上關卡：這個瀏覽器還有原稿就開原稿，沒有才從線上複製一份。 */
+  function openOnline(item) {
+    const index = store.levels.findIndex((l) => l.onlineId === item.id);
+    if (index >= 0) openLevel(index);
+    else addLevel(withLink(item.level, item.id));
+  }
+
   const embedded = root.top !== root; // 嵌在別的頁面時，瀏覽器會擋下載
 
   $('export').onclick = () => {
-    const text = JSON.stringify(level(), null, 2);
+    const text = JSON.stringify(withLink(level()), null, 2);
     openDialog({
       title: '匯出關卡',
       text: '複製這段資料，之後可以用「匯入」貼回來。',
@@ -444,5 +480,5 @@
     e.target.value = '';
   };
 
-  root.Editor = { level, onKey, render, init() { renderTools(); render(); } };
+  root.Editor = { level, onKey, render, openDialog, published, unlink, openOnline, init() { renderTools(); render(); } };
 })(self);

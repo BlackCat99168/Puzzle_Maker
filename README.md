@@ -8,6 +8,7 @@
 
 - **設計**：用畫筆擺放物件，右側會即時檢查關卡問題。
 - **試玩**：操作英雄測試關卡，不會改到設計內容。
+- **線上關卡**：玩其他人發布的關卡，或發布自己的。需要部署成網站才能用，見下方「線上版」。
 
 ## 規則
 
@@ -27,11 +28,55 @@
 | 怪物門 | 所有怪物死亡後打開，之前等同關著的門 |
 | 通關 | 所有英雄各站在一個終點上 |
 
+## 線上版
+
+網站、後端和資料庫都在 Cloudflare（Workers + D1）。發布的流程：
+
+1. 作者在設計介面按「發布到線上」，自己通關一次。
+2. 瀏覽器把關卡和每一步操作送到後端。
+3. 後端用同一份 `js/engine.js` 從頭重播，真的通關才寫進資料庫。更新關卡也要重新通關。
+
+沒有帳號系統。瀏覽器會自己產生一把作者金鑰，資料庫只存它的雜湊；清除瀏覽資料或換裝置後，就不能再修改之前發布的關卡。
+
+### 在自己的電腦執行
+
+需要 Node 22.19 以上。
+
+```
+npm install
+npm run dev
+```
+
+打開終端機顯示的網址即可。資料存在本機的 `.wrangler/`，不會動到線上資料庫。
+
+### 部署
+
+需要一個 Cloudflare 帳號，免費方案即可。
+
+```
+npx wrangler login
+npm run deploy
+```
+
+第一次部署會自動建立名為 `puzzle-maker` 的 D1 資料庫和資料表，之後更新也是執行 `npm run deploy`。如果改用 Cloudflare 的 Workers Builds 從 GitHub 自動部署，要換上有 D1 編輯權限的 API token，因為預設的 token 沒有這個權限。
+
+### 管理
+
+刪除不適當的關卡（編號在分享連結的 `#level=` 後面）：
+
+```
+npx wrangler d1 execute DB --remote --command "DELETE FROM levels WHERE id = '編號'"
+```
+
+免費方案每個請求只有 10 毫秒的 CPU 時間。一般關卡足夠，但地圖很大、步數上千的關卡可能會驗證失敗。
+
 ## 程式結構
 
 - `js/engine.js`：規則與關卡格式，沒有畫面相依
 - `js/board.js`：棋盤與圖案（SVG）
-- `js/editor.js`、`js/play.js`、`js/app.js`：設計介面、試玩介面、切換
+- `js/editor.js`、`js/play.js`、`js/online.js`、`js/app.js`：設計、試玩、線上關卡、切換
+- `worker/index.mjs`：線上關卡的 API 與通關驗證
+- `migrations/`：D1 資料表
 - `js/samples.js`：範例關卡
 
-測試（需要 Node 22 以上）：`npm test`
+測試：先 `npm install`，再 `npm test`

@@ -1,0 +1,172 @@
+/*
+ * 線上關卡的後端（Cloudflare Workers + D1）。
+ *
+ *   GET    /api/levels?before=&mine=1  已驗證的關卡，新的在前
+ *   GET    /api/levels/:id
+ *   POST   /api/levels                 發布 { level, author, moves }
+ *   PUT    /api/levels/:id             更新自己的關卡，一樣要附通關紀錄
+ *   DELETE /api/levels/:id
+ *
+ * 沒有帳號：瀏覽器自己產生一把金鑰放在 X-Author-Key，資料庫只存它的雜湊。
+ * 前端回報的「通關」一律不信，這裡會用同一套規則從頭重播。
+ */
+import E from '../js/engine.js';
+
+const PAGE = 24;
+const MAX_BODY = 32 * 1024;
+const MAX_AUTHOR = 20;
+
+class Refusal extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
+
+async function sha256(text) {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** 去掉控制字元與隱形的排版字元，並把連續空白縮成一個。 */
+const cleanText = (value, max) => (typeof value === 'string'
+  ? [...value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('').trim() : '');
+
+async function authorKey(request, required) {
+  const key = request.headers.get('X-Author-Key') || '';
+  if (/^[\w-]{32,64}$/.test(key)) return sha256(key);
+  if (required) throw new Refusal(401, '缺少作者金鑰，請重新整理頁面再試。');
+  return null;
+}
+
+async function readBody(request) {
+  if (Number(request.headers.get('Content-Length')) > MAX_BODY) throw new Refusal(413, '關卡資料太大了。');
+  const text = await request.text();
+  if (text.length > MAX_BODY) throw new Refusal(413, '關卡資料太大了。');
+  try {
+    return Object(JSON.parse(text));
+  } catch {
+    throw new Refusal(400, '收到的資料不是有效的 JSON。');
+  }
+}
+
+/** 檢查投稿並重播通關紀錄，回傳可以存進資料庫的欄位。 */
+async function verify({ level: data, author: rawAuthor, moves }) {
+  let level;
+  try {
+    level = E.parseLevel(data);
+  } catch (err) {
+    throw new Refusal(400, err.message);
+  }
+  const name = cleanText(data.name, 60);
+  const author = cleanText(rawAuthor, MAX_AUTHOR);
+  if (!name) throw new Refusal(400, '請填寫關卡名稱。');
+  if (!author) throw new Refusal(400, '請填寫暱稱。');
+  const error = E.check(level).find((i) => i.level === 'error');
+  if (error) throw new Refusal(422, error.text);
+  if (E.start(level).won) throw new Refusal(422, '這個關卡一開始就已經通關了。');
+  if (!E.replay(level, moves)?.won) throw new Refusal(422, '通關驗證失敗：照這份紀錄重播沒有通關。');
+  const map = JSON.stringify({ floor: level.floor, objects: level.objects, fences: level.fences });
+  return { name, author, map, hash: await sha256(map), moves, steps: moves.length / 2 };
+}
+
+const COLUMNS = 'seq, id, name, author, author_key, map, steps, created_at, updated_at';
+
+function present(row, key) {
+  return {
+    id: row.id,
+    author: row.author,
+    steps: row.steps,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    mine: key !== null && row.author_key === key,
+    level: { game: E.GAME, version: 1, name: row.name, ...JSON.parse(row.map) },
+  };
+}
+
+const find = (env, id) => env.DB.prepare(`SELECT ${COLUMNS} FROM levels WHERE id = ?`).bind(id).first();
+
+async function findMine(env, id, key) {
+  const row = await find(env, id);
+  if (!row) throw new Refusal(404, '找不到這個關卡，可能已經被刪除了。');
+  if (row.author_key !== key) throw new Refusal(403, '只有作者可以修改這個關卡。');
+}
+
+/** 執行寫入；地圖和別人的重複時，換成看得懂的錯誤。 */
+async function write(statement) {
+  try {
+    return await statement.run();
+  } catch (err) {
+    if (/UNIQUE constraint failed: levels\.map_hash/.test(err.message)) {
+      throw new Refusal(409, '線上已經有一模一樣的關卡了。');
+    }
+    throw err;
+  }
+}
+
+async function list(env, url, key) {
+  const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
+  const mine = url.searchParams.get('mine') === '1';
+  if (mine && !key) return json({ levels: [], next: null });
+  const { results } = await env.DB
+    .prepare(`SELECT ${COLUMNS} FROM levels WHERE seq < ?1 ${mine ? 'AND author_key = ?2' : ''} ORDER BY seq DESC LIMIT ${PAGE + 1}`)
+    .bind(...(mine ? [before, key] : [before]))
+    .all();
+  const rows = results.slice(0, PAGE);
+  return json({ levels: rows.map((r) => present(r, key)), next: results.length > PAGE ? rows[PAGE - 1].seq : null });
+}
+
+async function route(request, env) {
+  const url = new URL(request.url);
+  const match = /^\/api\/levels(?:\/([\w-]{1,40}))?$/.exec(url.pathname);
+  if (!match) throw new Refusal(404, '沒有這個網址。');
+  const id = match[1];
+  const action = `${request.method} ${id ? 'one' : 'all'}`;
+
+  if (action === 'GET all') return list(env, url, await authorKey(request, false));
+  if (action === 'GET one') {
+    const row = await find(env, id);
+    if (!row) throw new Refusal(404, '找不到這個關卡，可能已經被刪除了。');
+    return json(present(row, await authorKey(request, false)));
+  }
+  if (!['POST all', 'PUT one', 'DELETE one'].includes(action)) throw new Refusal(405, '不支援這個操作。');
+
+  const { success } = await env.WRITE_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
+  if (!success) throw new Refusal(429, '操作太頻繁了，請過一分鐘再試。');
+  const key = await authorKey(request, true);
+
+  if (action === 'DELETE one') {
+    await findMine(env, id, key);
+    await env.DB.prepare('DELETE FROM levels WHERE id = ? AND author_key = ?').bind(id, key).run();
+    return json({ id });
+  }
+
+  const entry = await verify(await readBody(request));
+  const now = Date.now();
+  if (action === 'PUT one') {
+    await findMine(env, id, key);
+    await write(env.DB
+      .prepare('UPDATE levels SET name = ?, author = ?, map = ?, map_hash = ?, moves = ?, steps = ?, updated_at = ? WHERE id = ? AND author_key = ?')
+      .bind(entry.name, entry.author, entry.map, entry.hash, entry.moves, entry.steps, now, id, key));
+    return json({ id });
+  }
+  const newId = crypto.randomUUID().replaceAll('-', '').slice(0, 12);
+  await write(env.DB
+    .prepare('INSERT INTO levels (id, name, author, author_key, map, map_hash, moves, steps, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(newId, entry.name, entry.author, key, entry.map, entry.hash, entry.moves, entry.steps, now, now));
+  return json({ id: newId }, 201);
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await route(request, env);
+    } catch (err) {
+      if (err instanceof Refusal) return json({ error: err.message }, err.status);
+      console.error(err);
+      return json({ error: '伺服器發生問題，請稍後再試。' }, 500);
+    }
+  },
+};

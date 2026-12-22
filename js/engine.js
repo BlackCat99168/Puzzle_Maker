@@ -18,6 +18,7 @@
   const GAME = 'heroes-of-hauling';
   const MIN_SIZE = 1;
   const MAX_SIZE = 20;
+  const MAX_MOVES = 2000; // 線上驗證最多接受幾步
   const COLORS = ['r', 'y', 'b', 'p'];
   const HEROES = { 1: 'warrior', 2: 'thief', 3: 'wizard' };
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -286,6 +287,21 @@
     return { pieces, open, attacks, lost, won: isWon(level, pieces) };
   }
 
+  // ---------- 通關紀錄 ----------
+
+  const MOVE_DIRS = Object.fromEntries(Object.keys(DIRS).map((dir) => [dir[0], dir])); // u d l r
+
+  /** 一步寫成「英雄＋方向」兩個字，例如戰士往上是 1u；整場紀錄就是把它們接起來。 */
+  const encodeMove = (heroChar, dir) => heroChar + dir[0];
+
+  /** 從頭重播通關紀錄，回傳最後的狀態；紀錄格式不對或有走不動的一步就回傳 null。 */
+  function replay(level, moves) {
+    if (typeof moves !== 'string' || moves.length > MAX_MOVES * 2 || !/^(?:[123][udlr])*$/.test(moves)) return null;
+    let state = start(level);
+    for (let i = 0; state && i < moves.length; i += 2) state = move(level, state, moves[i], MOVE_DIRS[moves[i + 1]]);
+    return state;
+  }
+
   // ---------- 設計檢查 ----------
 
   const HERO_NAMES = { 1: '戰士', 2: '盜賊', 3: '法師' };
@@ -320,8 +336,8 @@
   }
 
   return {
-    GAME, MIN_SIZE, MAX_SIZE, COLORS, COLOR_NAMES, HEROES, HERO_NAMES, DRAGONS, DIRS,
+    GAME, MIN_SIZE, MAX_SIZE, MAX_MOVES, COLORS, COLOR_NAMES, HEROES, HERO_NAMES, DRAGONS, DIRS,
     isHero, isMonster, isSolid, isPlate, isDoor, widthOf, heightOf,
-    createLevel, place, erase, setFence, edgeOf, hasFence, resize, parseLevel, start, findAttacks, move, check,
+    createLevel, place, erase, setFence, edgeOf, hasFence, resize, parseLevel, start, findAttacks, move, encodeMove, replay, check,
   };
 });
