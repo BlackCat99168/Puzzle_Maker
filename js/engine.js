@@ -4,6 +4,9 @@
  * 關卡格式（JSON）：
  *   floor   每列一個字串，地面層： . 空地  * 終點  r y b p 壓力板  R Y B P 門
  *   objects 每列一個字串，物件層： . 無  # 牆壁  T 樹叢  c 水晶  1 戰士  2 盜賊  3 法師
+ *   fences  鐵柵欄，放在兩格之間的邊上（. 無  x 有）；舊關卡可以沒有這個欄位
+ *     v[y][x] 在 (x, y) 與 (x+1, y) 之間的直邊，共 高 列、每列 寬-1 個
+ *     h[y][x] 在 (x, y) 與 (x, y+1) 之間的橫邊，共 高-1 列、每列 寬 個
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -27,9 +30,12 @@
 
   // ---------- 關卡資料 ----------
 
+  const emptyRows = (width, height) => Array.from({ length: height }, () => '.'.repeat(width));
+  const noFences = (w, h) => ({ v: emptyRows(w - 1, h), h: emptyRows(w, h - 1) });
+
   function createLevel(name, width, height) {
-    const rows = () => Array.from({ length: height }, () => '.'.repeat(width));
-    return { game: GAME, version: 1, name, floor: rows(), objects: rows() };
+    const rows = () => emptyRows(width, height);
+    return { game: GAME, version: 1, name, floor: rows(), objects: rows(), fences: noFences(width, height) };
   }
 
   const widthOf = (level) => level.floor[0].length;
@@ -58,19 +64,38 @@
     return place(level, x, y, level.objects[y][x] !== '.' ? 'objects' : 'floor', '.');
   }
 
+  /** 在一條邊上放置（on = true）或移除鐵柵欄。kind 是 'v' 或 'h'，座標見檔案開頭。 */
+  function setFence(level, { kind, x, y }, on) {
+    return { ...level, fences: { ...level.fences, [kind]: setChar(level.fences[kind], x, y, on ? 'x' : '.') } };
+  }
+
+  /** 從 (x, y) 往 (dx, dy) 走一格時跨過的邊；在地圖最外圍則回傳 null。 */
+  function edgeOf(level, x, y, dx, dy) {
+    const edge = dx ? { kind: 'v', x: dx > 0 ? x : x - 1, y } : { kind: 'h', x, y: dy > 0 ? y : y - 1 };
+    return level.fences[edge.kind][edge.y]?.[edge.x] === undefined ? null : edge;
+  }
+
+  const hasFence = (level, edge) => edge !== null && level.fences[edge.kind][edge.y][edge.x] === 'x';
+
   /** 從某一側增加（+1）或移除（-1）一列／一欄。超出尺寸限制時回傳原關卡。 */
   function resize(level, side, delta) {
     const vertical = side === 'top' || side === 'bottom';
     const size = (vertical ? heightOf(level) : widthOf(level)) + delta;
     if (size < MIN_SIZE || size > MAX_SIZE) return level;
-    const blank = '.'.repeat(widthOf(level));
-    const change = (rows) => {
+    const change = (rows, width) => {
+      const blank = '.'.repeat(width);
       if (side === 'top') return delta > 0 ? [blank, ...rows] : rows.slice(1);
       if (side === 'bottom') return delta > 0 ? [...rows, blank] : rows.slice(0, -1);
       if (side === 'left') return rows.map((r) => (delta > 0 ? '.' + r : r.slice(1)));
       return rows.map((r) => (delta > 0 ? r + '.' : r.slice(0, -1)));
     };
-    return { ...level, floor: change(level.floor), objects: change(level.objects) };
+    const w = widthOf(level);
+    return {
+      ...level,
+      floor: change(level.floor, w),
+      objects: change(level.objects, w),
+      fences: { v: change(level.fences.v, w - 1), h: change(level.fences.h, w) },
+    };
   }
 
   /** 檢查外部資料並回傳乾淨的關卡；格式不對就丟出可直接顯示的錯誤。 */
@@ -105,8 +130,21 @@
     if (floor.some((r, y) => [...r].some((c, x) => c !== '.' && isSolid(objects[y][x])))) {
       throw new Error('牆壁或樹叢不能和地面機關放在同一格。');
     }
+    const fences = data.fences === undefined ? noFences(w, h) : data.fences;
+    const fits = (rows, width, height) => isRows(rows) && rows.length === height &&
+      rows.every((r) => r.length === width && /^[.x]*$/.test(r));
+    if (!fences || !fits(fences.v, w - 1, h) || !fits(fences.h, w, h - 1)) {
+      throw new Error('鐵柵欄的資料和地圖大小不符。');
+    }
     const name = typeof data.name === 'string' ? data.name.slice(0, 60) : '';
-    return { game: GAME, version: 1, name: name || '未命名關卡', floor: [...floor], objects: [...objects] };
+    return {
+      game: GAME,
+      version: 1,
+      name: name || '未命名關卡',
+      floor: [...floor],
+      objects: [...objects],
+      fences: { v: [...fences.v], h: [...fences.h] },
+    };
   }
 
   // ---------- 遊戲進行 ----------
@@ -159,33 +197,35 @@
     const [dx, dy] = DIRS[dir];
     const blocked = (x, y) => isBlocked(level, state.open, x, y);
     const at = (x, y) => pieceAt(state.pieces, x, y);
+    const fenced = (x, y) => hasFence(level, edgeOf(level, x, y, dx, dy)); // 從 (x, y) 往前的邊
     const nx = hero.x + dx;
     const ny = hero.y + dy;
     const target = new Map(); // piece id -> [x, y]
 
     if (heroChar === '3') {
       // 法師：和前方直線上第一個物件交換；前方沒有物件就走一步。
+      // 魔法可以穿越鐵柵欄，走路不行。
       let x = nx;
       let y = ny;
       while (!blocked(x, y) && !at(x, y)) { x += dx; y += dy; }
       if (!blocked(x, y)) {
         target.set(hero.id, [x, y]);
         target.set(at(x, y).id, [hero.x, hero.y]);
-      } else if (!blocked(nx, ny)) {
+      } else if (!blocked(nx, ny) && !fenced(hero.x, hero.y)) {
         target.set(hero.id, [nx, ny]);
       }
     } else {
-      // 戰士：推動前方相連的整排物件。盜賊不能推。
+      // 戰士：推動前方相連的整排物件。盜賊不能推。任何一個要跨過鐵柵欄，整排就不動。
       let x = nx;
       let y = ny;
       const row = [hero];
       while (!blocked(x, y) && at(x, y)) { row.push(at(x, y)); x += dx; y += dy; }
-      const canGo = !blocked(x, y) && (heroChar === '1' || row.length === 1);
+      const canGo = !blocked(x, y) && !row.some((p) => fenced(p.x, p.y)) && (heroChar === '1' || row.length === 1);
       if (canGo) {
         for (const p of row) target.set(p.id, [p.x + dx, p.y + dy]);
         if (heroChar === '2') {
           const behind = at(hero.x - dx, hero.y - dy);
-          if (behind) target.set(behind.id, [hero.x, hero.y]);
+          if (behind && !fenced(behind.x, behind.y)) target.set(behind.id, [hero.x, hero.y]);
         }
       }
     }
@@ -232,6 +272,6 @@
   return {
     GAME, MIN_SIZE, MAX_SIZE, COLORS, COLOR_NAMES, HEROES, DIRS,
     isHero, isSolid, isPlate, isDoor, widthOf, heightOf,
-    createLevel, place, erase, resize, parseLevel, start, move, check,
+    createLevel, place, erase, setFence, edgeOf, hasFence, resize, parseLevel, start, move, check,
   };
 });

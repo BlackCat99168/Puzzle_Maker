@@ -76,6 +76,17 @@
       <g fill="${c.fill}">${c.mark}</g>`;
   }
 
+  /** 鐵柵欄：沿著邊的粗虛線，外框較深，放在淺色地板或牆上都看得清楚。 */
+  function fenceArt({ kind, x, y }) {
+    const [x1, y1] = kind === 'v' ? [(x + 1) * 100, y * 100] : [x * 100, (y + 1) * 100];
+    const turn = kind === 'v' ? ' rotate(90)' : '';
+    return `<g transform="translate(${x1} ${y1})${turn}">${[5, 38, 71].map((at) =>
+      `<rect x="${at}" y="-9" width="24" height="18" rx="4" fill="#1d2529"/><rect x="${at + 4}" y="-5" width="16" height="5" rx="2" fill="#9fb0b8"/>`).join('')}</g>`;
+  }
+
+  const FENCE_ICON = `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M4 8h92v84H4z" fill="#dfe9e6"/>${
+    fenceArt({ kind: 'h', x: 0, y: -0.5 })}</svg>`;
+
   /** 工具列等處用的小圖示。 */
   function icon(layer, ch) {
     const art = layer === 'objects' ? OBJECT[ch] : floorArt(ch, false);
@@ -93,7 +104,7 @@
     svg.style.setProperty('--w', w);
     svg.style.setProperty('--h', h);
     if (!svg.querySelector('.ground')) {
-      svg.innerHTML = '<g class="ground"></g><g class="pieces"></g><g class="overlay"></g>';
+      svg.innerHTML = '<g class="ground"></g><g class="fences"></g><g class="pieces"></g><g class="overlay"></g>';
     }
     let ground = '';
     for (let y = 0; y < h; y++) {
@@ -107,6 +118,9 @@
       }
     }
     svg.querySelector('.ground').innerHTML = ground;
+
+    svg.querySelector('.fences').innerHTML = ['v', 'h'].flatMap((kind) => level.fences[kind].flatMap((row, y) =>
+      [...row].map((ch, x) => (ch === 'x' ? fenceArt({ kind, x, y }) : '')))).join('');
 
     const layer = svg.querySelector('.pieces');
     const old = new Map([...layer.children].map((n) => [n.dataset.key, n]));
@@ -134,5 +148,19 @@
     return x >= 0 && y >= 0 && x < E.widthOf(level) && y < E.heightOf(level) ? { x, y } : null;
   }
 
-  root.HaulingBoard = { COLOR, draw, icon, cellAt };
+  /** 離指標最近的內部邊與距離（以格為單位）；在棋盤外或沒有內部邊時回傳 null。 */
+  function edgeNear(svg, level, event) {
+    const cell = cellAt(svg, level, event);
+    if (!cell) return null;
+    const box = svg.getBoundingClientRect();
+    const fx = ((event.clientX - box.left) / box.width) * E.widthOf(level) - cell.x;
+    const fy = ((event.clientY - box.top) / box.height) * E.heightOf(level) - cell.y;
+    const near = [[fx, -1, 0], [1 - fx, 1, 0], [fy, 0, -1], [1 - fy, 0, 1]]
+      .map(([distance, dx, dy]) => ({ distance, edge: E.edgeOf(level, cell.x, cell.y, dx, dy) }))
+      .filter((n) => n.edge)
+      .sort((a, b) => a.distance - b.distance);
+    return near[0] || null;
+  }
+
+  root.HaulingBoard = { COLOR, FENCE_ICON, draw, icon, cellAt, edgeNear };
 })(self);

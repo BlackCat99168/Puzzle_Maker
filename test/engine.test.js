@@ -50,6 +50,50 @@ test('法師的視線被牆壁、樹叢、關著的門擋住，此時改為走�
 test('法師的視線可以穿過開著的門', () => {
   assert.deepEqual(play(level(['3..c', '1...'], ['.R..', 'r...']), ['3', 'right']).rows, ['c..3', '1...']);
 });
+/** 在 (x, y) 的右側或下側加上鐵柵欄。 */
+const fence = (lv, kind, x, y) => E.setFence(lv, { kind, x, y }, true);
+const afterFence = (row, hero, dir, x) => play(fence(level([row]), 'v', x, 0), [hero, dir]).rows[0];
+
+test('英雄不能走過鐵柵欄，四個方向都一樣', () => {
+  for (const h of ['1', '2', '3']) {
+    assert.equal(afterFence(`${h}.`, h, 'right', 0), `${h}.`);
+    assert.equal(afterFence(`.${h}`, h, 'left', 0), `.${h}`);
+    assert.deepEqual(play(fence(level([h, '.']), 'h', 0, 0), [h, 'down']).rows, [h, '.']);
+    assert.deepEqual(play(fence(level(['.', h]), 'h', 0, 0), [h, 'up']).rows, ['.', h]);
+  }
+});
+test('鐵柵欄只擋住那一條邊', () => {
+  assert.equal(afterFence('.1.', '1', 'right', 0), '..1');
+  assert.deepEqual(play(fence(level(['1.', '..']), 'v', 0, 0), ['1', 'down']).rows, ['..', '1.']);
+});
+test('戰士推的整排只要有一個要跨過鐵柵欄就不動', () => {
+  for (const x of [0, 1, 2]) assert.equal(afterFence('1cc.', '1', 'right', x), '1cc.');
+  assert.equal(afterFence('1cc..', '1', 'right', 3), '.1cc.');
+});
+test('盜賊拉不動柵欄另一邊的物件，但自己可以走開', () => {
+  assert.equal(afterFence('c2.', '2', 'right', 0), 'c.2');
+});
+test('法師的魔法可以穿越鐵柵欄，沒有目標時走路仍會被擋', () => {
+  assert.equal(afterFence('3.c', '3', 'right', 0), 'c.3');
+  assert.equal(afterFence('3c', '3', 'right', 0), 'c3');
+  assert.equal(afterFence('3..', '3', 'right', 0), '3..');
+  assert.equal(afterFence('3..', '3', 'right', 1), '.3.');
+});
+test('調整大小時鐵柵欄跟著內容移動', () => {
+  let lv = fence(fence(level(['1.', '..']), 'v', 0, 0), 'h', 1, 0);
+  lv = E.resize(E.resize(lv, 'left', 1), 'top', 1);
+  assert.deepEqual(lv.fences, { v: ['..', '.x', '..'], h: ['...', '..x'] });
+  lv = E.resize(E.resize(lv, 'right', -1), 'bottom', -1);
+  assert.deepEqual(lv.fences, { v: ['.', '.'], h: ['..'] });
+  assert.deepEqual(E.parseLevel(lv), lv);
+});
+test('沒有鐵柵欄欄位的舊關卡可以匯入，大小不符的會被拒絕', () => {
+  const lv = level(['1.', '..']);
+  assert.deepEqual(lv.fences, { v: ['.', '.'], h: ['..'] });
+  for (const fences of [null, {}, { v: ['.'], h: ['..'] }, { v: ['.', '?'], h: ['..'] }]) {
+    assert.throws(() => E.parseLevel({ ...lv, fences }));
+  }
+});
 test('同色壓力板要全部壓住，門才會開', () => {
   assert.equal(E.start(level(['1c.'], ['rrR'])).open.r, true);
   assert.equal(E.start(level(['1..'], ['rrR'])).open.r, false);
@@ -125,8 +169,9 @@ test('內建範例沒有警告，而且照解法走可以通關', () => {
   };
   const dirs = { u: 'up', d: 'down', l: 'left', r: 'right' };
   for (const s of samples) {
-    assert.deepEqual(E.check(E.parseLevel(s)), [], s.name);
+    const lv = E.parseLevel(s);
+    assert.deepEqual(E.check(lv), [], s.name);
     const steps = solutions[s.name].split(' ').map(([h, d]) => [h, dirs[d]]);
-    assert.equal(play(s, ...steps).state.won, true, s.name);
+    assert.equal(play(lv, ...steps).state.won, true, s.name);
   }
 });

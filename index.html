@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>搬運英雄關卡編輯器</title>
-<meta name="claude:search" content="搬運英雄關卡編輯器：設計並試玩推箱子謎題的網頁工具。在設計介面用畫筆擺放戰士、盜賊、法師、水晶、門、壓力板、牆壁、樹叢與終點，再切到試玩介面操作三位英雄。Sokoban level editor for hero puzzles, with a light drafting view and a dark play view.">
+<meta name="claude:search" content="搬運英雄關卡編輯器：設計並試玩推箱子謎題的網頁工具。在設計介面用畫筆擺放戰士、盜賊、法師、水晶、門、壓力板、牆壁、樹叢、鐵柵欄與終點，再切到試玩介面操作三位英雄。Sokoban level editor for hero puzzles, with a light drafting view and a dark play view.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
 <link rel="stylesheet" href="css/style.css">
@@ -31,8 +31,8 @@
       <button id="redo" type="button">重做</button>
       <button id="clear" type="button">清空</button>
     </div>
-    <div class="frame"><svg id="edit-board" class="board" tabindex="0" role="application" aria-label="設計棋盤，方向鍵移動游標，空白鍵放置"></svg></div>
-    <p class="hint">拖曳可連續放置，右鍵清除。數字鍵 1–9 選工具，0 是橡皮擦，C 換顏色，P 試玩。</p>
+    <div class="frame"><svg id="edit-board" class="board" tabindex="0" role="application" aria-label="設計棋盤，方向鍵移動游標，空白鍵放置，Shift 加方向鍵切換該側的鐵柵欄"></svg></div>
+    <p class="hint">拖曳可連續放置，右鍵清除。鐵柵欄要點在格子的邊上，沿著邊拖曳可以畫一整排。按工具旁的按鍵可以快速切換，C 換顏色，P 試玩。</p>
   </section>
 
   <aside>

@@ -8,17 +8,19 @@
   const HISTORY_LIMIT = 200;
 
   const TOOLS = [
-    { id: '1', name: '戰士', layer: 'objects' },
-    { id: '2', name: '盜賊', layer: 'objects' },
-    { id: '3', name: '法師', layer: 'objects' },
-    { id: 'c', name: '水晶', layer: 'objects' },
-    { id: '#', name: '牆壁', layer: 'objects' },
-    { id: 'T', name: '樹叢', layer: 'objects' },
-    { id: '*', name: '終點', layer: 'floor' },
-    { id: 'plate', name: '壓力板', layer: 'floor' },
-    { id: 'door', name: '門', layer: 'floor' },
-    { id: 'erase', name: '橡皮擦' },
+    { id: '1', name: '戰士', layer: 'objects', key: '1' },
+    { id: '2', name: '盜賊', layer: 'objects', key: '2' },
+    { id: '3', name: '法師', layer: 'objects', key: '3' },
+    { id: 'c', name: '水晶', layer: 'objects', key: '4' },
+    { id: '#', name: '牆壁', layer: 'objects', key: '5' },
+    { id: 'T', name: '樹叢', layer: 'objects', key: '6' },
+    { id: '*', name: '終點', layer: 'floor', key: '7' },
+    { id: 'plate', name: '壓力板', layer: 'floor', key: '8' },
+    { id: 'door', name: '門', layer: 'floor', key: '9' },
+    { id: 'fence', name: '鐵柵欄', key: 'F' },
+    { id: 'erase', name: '橡皮擦', key: '0' },
   ];
+  const ERASE_REACH = 0.2; // 清除時，離柵欄多近（格）算是點到柵欄
   const ERASER = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M12 62 54 16l34 30-42 44H30z" fill="#f4a7a0"/><path d="M12 62 33 39l34 30-21 21H30z" fill="#fff" stroke="#8a5a55" stroke-width="4"/></svg>';
   const SIDES = { top: '上', bottom: '下', left: '左', right: '右' };
 
@@ -29,7 +31,8 @@
   let undoStack = [];
   let redoStack = [];
   let cursor = null; // 滑鼠或鍵盤所在的格子
-  let stroke = null; // 正在拖曳的一筆 { erase, last, before }
+  let edgeCursor = null; // 鐵柵欄工具指到的邊
+  let stroke = null; // 正在拖曳的一筆；有 edge 表示這一筆在畫或清除鐵柵欄
 
   const level = () => store.levels[store.current];
 
@@ -88,6 +91,7 @@
     undoStack = [];
     redoStack = [];
     cursor = null;
+    edgeCursor = null;
     save();
     render();
   }
@@ -146,26 +150,37 @@
   }
 
   function drawCursor() {
+    if (edgeCursor) {
+      const { kind, x, y } = edgeCursor;
+      const [left, top, w, h] = kind === 'v' ? [x * 100 + 86, y * 100, 28, 100] : [x * 100, y * 100 + 86, 100, 28];
+      board.querySelector('.overlay').innerHTML =
+        `<rect class="cursor" x="${left}" y="${top}" width="${w}" height="${h}" rx="8"/>`;
+      return;
+    }
     board.querySelector('.overlay').innerHTML = cursor
       ? `<rect class="cursor" x="${cursor.x * 100 + 4}" y="${cursor.y * 100 + 4}" width="92" height="92" rx="6"/>` : '';
   }
 
   function renderTools() {
-    $('palette').innerHTML = TOOLS.map((t, i) => {
+    $('palette').innerHTML = TOOLS.map((t) => {
       const ch = t.id === 'plate' ? color : t.id === 'door' ? color.toUpperCase() : t.id;
       return `<button type="button" data-tool="${t.id}" aria-pressed="${t.id === tool}">${
-        t.layer ? B.icon(t.layer, ch) : ERASER}<span>${t.name}</span><kbd>${(i + 1) % 10}</kbd></button>`;
+        t.layer ? B.icon(t.layer, ch) : t.id === 'fence' ? B.FENCE_ICON : ERASER}<span>${t.name}</span><kbd>${t.key}</kbd></button>`;
     }).join('');
     $('colors').innerHTML = E.COLORS.map((c) =>
       `<button type="button" data-color="${c}" aria-pressed="${c === color}" aria-label="${E.COLOR_NAMES[c]}色" title="${E.COLOR_NAMES[c]}色">${B.icon('floor', c)}</button>`).join('');
   }
 
-  function pickTool(id) { tool = id; renderTools(); }
+  function pickTool(id) {
+    tool = id;
+    edgeCursor = null;
+    renderTools();
+    drawCursor();
+  }
 
   function pickColor(c) {
     color = c;
-    if (tool !== 'plate' && tool !== 'door') tool = 'plate';
-    renderTools();
+    pickTool(tool === 'door' ? 'door' : 'plate');
   }
 
   // ---------- 滑鼠與觸控 ----------
@@ -191,6 +206,27 @@
     drawBoard();
   }
 
+  /** 這次按下是不是針對鐵柵欄：用柵欄工具，或在清除時點到現有的柵欄。 */
+  function edgeForPress(e, erase) {
+    const near = B.edgeNear(board, level(), e);
+    if (!near) return null;
+    if (tool === 'fence') return near.edge;
+    return erase && near.distance <= ERASE_REACH && E.hasFence(level(), near.edge) ? near.edge : null;
+  }
+
+  /** 一筆鐵柵欄只沿著起點那條線走，拖曳時不會歪到旁邊的邊上。 */
+  function paintFence(cell) {
+    const { kind, x, y } = stroke.edge;
+    const [axis, to] = kind === 'v' ? ['y', cell.y] : ['x', cell.x];
+    let next = level();
+    const step = Math.sign(to - stroke.at) || 1;
+    for (let i = stroke.at; i !== to + step; i += step) next = E.setFence(next, { kind, x, y, [axis]: i }, !stroke.erase);
+    stroke.at = to;
+    edgeCursor = tool === 'fence' ? { kind, x, y, [axis]: to } : null;
+    store.levels[store.current] = next;
+    drawBoard();
+  }
+
   function endStroke() {
     if (!stroke) return;
     const { before } = stroke;
@@ -204,17 +240,31 @@
   board.addEventListener('pointerdown', (e) => {
     const cell = B.cellAt(board, level(), e);
     if (!cell || stroke || (e.button !== 0 && e.button !== 2)) return;
+    const erase = e.button === 2 || tool === 'erase';
+    const edge = edgeForPress(e, erase);
+    if (tool === 'fence' && !edge) return;
     board.setPointerCapture(e.pointerId);
     cursor = cell;
-    stroke = { pointer: e.pointerId, erase: e.button === 2, last: cell, before: level(), done: new Set() };
-    paint([cell]);
+    stroke = { pointer: e.pointerId, erase, last: cell, before: level(), done: new Set(), edge };
+    if (edge) {
+      stroke.at = edge.kind === 'v' ? edge.y : edge.x;
+      paintFence(cell);
+    } else {
+      paint([cell]);
+    }
   });
   board.addEventListener('pointermove', (e) => {
     if (stroke && e.pointerId !== stroke.pointer) return;
     const cell = B.cellAt(board, level(), e);
+    if (tool === 'fence' && !stroke) {
+      cursor = cell;
+      edgeCursor = B.edgeNear(board, level(), e)?.edge || null;
+      return drawCursor();
+    }
     if (!cell || (cursor && cell.x === cursor.x && cell.y === cursor.y)) return;
     cursor = cell;
     if (!stroke) return drawCursor();
+    if (stroke.edge) return paintFence(cell);
     const cells = cellsBetween(stroke.last, cell);
     stroke.last = cell;
     paint(cells);
@@ -222,7 +272,7 @@
   for (const type of ['pointerup', 'pointercancel']) {
     board.addEventListener(type, (e) => { if (stroke && e.pointerId === stroke.pointer) endStroke(); });
   }
-  board.addEventListener('pointerleave', () => { if (!stroke) { cursor = null; drawCursor(); } });
+  board.addEventListener('pointerleave', () => { if (!stroke) { cursor = null; edgeCursor = null; drawCursor(); } });
   board.addEventListener('contextmenu', (e) => e.preventDefault());
 
   // ---------- 鍵盤 ----------
@@ -234,8 +284,9 @@
       return;
     }
     if (e.altKey) return;
-    const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code);
-    if (digit) return pickTool(TOOLS[(Number(digit[1]) + 9) % 10].id);
+    const key = /^(?:Digit|Numpad|Key)(\w)$/.exec(e.code)?.[1];
+    const picked = TOOLS.find((t) => t.key === key);
+    if (picked) return pickTool(picked.id);
     if (e.code === 'KeyC') return pickColor(E.COLORS[(E.COLORS.indexOf(color) + 1) % E.COLORS.length]);
     if (e.code === 'KeyP') return root.App.setMode('play');
     if (document.activeElement !== board || stroke) return;
@@ -243,12 +294,18 @@
     if (dir) {
       e.preventDefault();
       const [dx, dy] = E.DIRS[dir];
+      edgeCursor = null;
+      if (e.shiftKey) { // Shift＋方向鍵：切換游標那一側的鐵柵欄
+        const edge = cursor && E.edgeOf(level(), cursor.x, cursor.y, dx, dy);
+        if (edge) change(E.setFence(level(), edge, !E.hasFence(level(), edge)));
+        return;
+      }
       const clamp = (v, max) => Math.min(Math.max(v, 0), max - 1);
       cursor = cursor
         ? { x: clamp(cursor.x + dx, E.widthOf(level())), y: clamp(cursor.y + dy, E.heightOf(level())) }
         : { x: 0, y: 0 };
       drawCursor();
-    } else if (cursor && ['Space', 'Delete', 'Backspace'].includes(e.code)) {
+    } else if (cursor && !(e.code === 'Space' && tool === 'fence') && ['Space', 'Delete', 'Backspace'].includes(e.code)) {
       e.preventDefault();
       change(apply(level(), cursor, e.code !== 'Space'));
     }
