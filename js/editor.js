@@ -19,6 +19,7 @@
     { id: 'dragon', name: '火龍', layer: 'objects', key: 'D' },
     { id: '#', name: '牆壁', layer: 'objects', key: '5' },
     { id: 'T', name: '樹叢', layer: 'objects', key: '6' },
+    { id: '~', name: '水', layer: 'floor', key: 'S' },
     { id: '*', name: '終點', layer: 'floor', key: '7' },
     { id: 'plate', name: '壓力板', layer: 'floor', key: '8' },
     { id: 'door', name: '門', layer: 'floor', key: '9' },

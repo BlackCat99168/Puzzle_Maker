@@ -149,9 +149,21 @@
       <path d="M50 54l5 9H45z" fill="#241519"/><path d="M43 67v10M50 67v10M57 67v10" stroke="#241519" stroke-width="3"/>`;
   }
 
+  /** 水；填平後變成嵌著水晶的石板，看得出這裡原本是水。 */
+  function waterArt(filled) {
+    if (filled) {
+      return `<path d="M0 0h100v100H0z" fill="#2f86b8"/><rect x="5" y="5" width="90" height="90" rx="10" fill="#8ccfd2"/>
+        <path d="M5 15A10 10 0 0 1 15 5h70a10 10 0 0 1 10 10L50 42z" fill="#c4eeec"/><path d="M95 15v70a10 10 0 0 1-10 10L50 42z" fill="#6bb3b9"/>
+        <rect x="5" y="5" width="90" height="90" rx="10" fill="none" stroke="#3f8f99" stroke-width="3"/>`;
+    }
+    return `<path d="M0 0h100v100H0z" fill="#2f86b8"/><path d="M0 0h100v12H0z" fill="#23698f"/>
+      <path d="M8 34q10-10 20 0t20 0M52 58q10-10 20 0t20 0M12 82q10-10 20 0t20 0" fill="none" stroke="#9bdcf2" stroke-width="5" stroke-linecap="round"/>`;
+  }
+
   function floorArt(ch, down) {
     if (ch === '.') return '';
     if (ch === '*') return goal;
+    if (ch === '~') return waterArt(down);
     if (ch === 'M') return monsterDoor(down);
     const c = COLOR[ch.toLowerCase()];
     const mark = `<g fill="${c.dark}">${c.mark}</g>`;
@@ -206,7 +218,7 @@
         const f = level.floor[y][x];
         const o = level.objects[y][x];
         const pressed = E.isPlate(f) && state.pieces.some((p) => p.alive && p.x === x && p.y === y);
-        const down = pressed || (E.isDoor(f) && state.open[f.toLowerCase()]);
+        const down = pressed || (f === '~' && !E.isWater(level, state.filled, x, y)) || (E.isDoor(f) && state.open[f.toLowerCase()]);
         ground += `<g transform="translate(${x * 100} ${y * 100})"><rect class="tile${(x + y) % 2 ? ' odd' : ''}" width="100" height="100"/>${
           floorArt(f, down)}${o === '#' ? OBJECT[o] : ''}</g>`;
       }

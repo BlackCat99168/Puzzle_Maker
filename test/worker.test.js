@@ -60,6 +60,12 @@ test('用祭司、詩人、德魯伊通關的關卡也能發布', async () => {
   assert.equal((await call('POST', '', { ...body, moves: '5r5r5r5r' })).status, 422, '樹叢沒變成水晶就走不動');
 });
 
+test('用水晶填水過關的關卡也能發布', async () => {
+  const body = { level: level('1c..', '..~*'), author: '小明', moves: '1r1r1r' };
+  assert.equal((await call('POST', '', { ...body, level: level('1.c.', '.~.*') })).status, 422, '英雄不能走進水裡');
+  assert.equal((await call('POST', '', body)).status, 201);
+});
+
 test('假的通關紀錄都會被拒絕', async () => {
   const ok = walk(3);
   for (const moves of ['', '1r1r', '1r1r1r1r', '1u1r1r1r', '2r1r1r', '1r1r1', 'win', undefined, null, 5, ['1r'], '1r'.repeat(2001)]) {
