@@ -131,9 +131,12 @@ test('相鄰的哥布林同歸於盡，也會殺死沒有面向牠的火龍', ()
   assert.equal(play(level(['1cg.g.']), ['1', 'right']).rows[0], '.1c...');
   assert.equal(play(level(['1cg.>.']), ['1', 'right']).rows[0], '.1cg..');
 });
-test('火焰燒過沿路所有英雄與怪物，被水晶、牆壁、樹叢擋住', () => {
+test('火焰每一步只殺死碰到的第一個目標，被水晶、牆壁、樹叢擋住', () => {
   const burn = (row) => play(level([row + '#', '1.' + '.'.repeat(row.length - 1)]), ['1', 'right']).rows[0];
-  assert.equal(burn('>.g.v.g'), '>......#');
+  assert.equal(burn('>.g.v.g'), '>...v.g#');
+  const twoSteps = play(level(['>.g.v.g#', '1.......']), ['1', 'right'], ['1', 'right']);
+  assert.equal(twoSteps.rows[0], '>.....g#');
+  assert.equal(burn('>.c.g'), '>.c.g#');
   assert.equal(burn('>.g.c.g'), '>...c.g#');
   assert.equal(burn('>.g.#.g'), '>...#.g#');
   assert.equal(burn('>.g.T.g'), '>...T.g#');
@@ -152,12 +155,12 @@ test('怪物可以被推、拉、交換，火龍的面向不變', () => {
   assert.equal(after('<2.', '2', 'right'), '.<2');
   assert.equal(after('3..<.', '3', 'right'), '<..3.');
 });
-test('鐵柵欄擋住哥布林的攻擊與火焰', () => {
+test('鐵柵欄擋住哥布林的攻擊，但擋不住火焰', () => {
   const run = (lv) => play(lv, ['1', 'up']).state.lost;
   assert.equal(run(level(['g.', '.1'])), true);
   assert.equal(run(fence(level(['g.', '.1']), 'v', 0, 0)), false);
   assert.equal(run(level(['>..', '..1'])), true);
-  assert.equal(run(fence(level(['>..', '..1']), 'v', 1, 0)), false);
+  assert.equal(run(fence(level(['>..', '..1']), 'v', 1, 0)), true);
 });
 test('關著的門擋住火焰，開著的門不會', () => {
   assert.equal(play(level(['>..g', '1...'], ['.R..', '..r.']), ['1', 'right']).rows[0], '>..g');

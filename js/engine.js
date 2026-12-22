@@ -198,7 +198,7 @@
 
   /**
    * 找出所有怪物此刻的攻擊：[{ kind: 'fire' | 'goblin', dir, cells: [[x, y]], hits: [piece id] }]。
-   * 火焰會燒過沿路的英雄與怪物，直到被水晶、牆壁、樹叢、關著的門或鐵柵欄擋住。
+   * 火焰只殺死碰到的第一個英雄或怪物，會被水晶、牆壁、樹叢與關著的門擋住，但能穿過鐵柵欄。
    * 哥布林攻擊上下左右相鄰的英雄與怪物，隔著鐵柵欄打不到。
    */
   function findAttacks(level, pieces, open) {
@@ -213,7 +213,7 @@
         const hits = [];
         let { x, y } = p;
         do {
-          if (hasFence(level, edgeOf(level, x, y, dx, dy))) break;
+          if (!dragon && hasFence(level, edgeOf(level, x, y, dx, dy))) break;
           x += dx;
           y += dy;
           if (isBlocked(level, open, x, y)) break;
@@ -221,7 +221,7 @@
           if (target && !canDie(target)) break;
           cells.push([x, y]);
           if (target) hits.push(target.id);
-        } while (dragon);
+        } while (dragon && !hits.length);
         if (dragon || hits.length) attacks.push({ kind: dragon ? 'fire' : 'goblin', dir, cells, hits });
       }
     }
