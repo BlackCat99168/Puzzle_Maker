@@ -5,9 +5,14 @@
   const B = root.HaulingBoard;
   const $ = (id) => document.getElementById(id);
   const INFO = {
-    1: ['戰士', '推動前方整排物件'],
-    2: ['盜賊', '拉動身後的物件'],
-    3: ['法師', '和前方第一個物件交換'],
+    1: '推動前方整排物件',
+    2: '拉動身後的物件',
+    3: '和前方第一個物件交換',
+  };
+  const DEATHS = {
+    fire: ['被火龍燒死了', '每走一步，火龍都會朝面向噴火。'],
+    goblin: ['被哥布林擊殺了', '每走一步，哥布林都會攻擊上下左右相鄰的格子。'],
+    door: ['被門壓住了', '壓力板鬆開時，門會關上。'],
   };
   const KEYS = {
     ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
@@ -45,7 +50,7 @@
     const next = E.move(level, now(), active, dir);
     if (!next) return;
     history.push(next);
-    render();
+    render(next.attacks);
   }
 
   function select(hero) {
@@ -59,31 +64,34 @@
     select(list[(list.indexOf(active) + step + list.length) % list.length]);
   }
 
-  function render() {
+  function render(attacks) {
     const state = now();
-    B.draw(board, level, state, { active });
+    B.draw(board, level, state, { active, attacks });
     $('play-name').textContent = level.name || '未命名關卡';
-    $('steps').textContent = `${history.length - 1} 步`;
+    const monsters = state.pieces.filter((p) => E.isMonster(p.ch));
+    $('steps').textContent = `${history.length - 1} 步${
+      monsters.length ? `，剩 ${monsters.filter((p) => p.alive).length} 隻怪物` : ''}`;
     $('play-undo').disabled = history.length < 2;
     $('restart').disabled = history.length < 2;
     $('heroes').innerHTML = heroes().map((h) => `<button type="button" data-hero="${h}" aria-pressed="${h === active}">${
-      B.icon('objects', h)}<span>${INFO[h][0]}<small>${INFO[h][1]}</small></span></button>`).join('');
+      B.icon('objects', h)}<span>${E.HERO_NAMES[h]}<small>${INFO[h]}</small></span></button>`).join('');
     renderResult(state);
   }
 
   function renderResult(state) {
     const box = $('result');
-    box.hidden = !state.won && !state.crushed;
+    box.hidden = !state.won && !state.lost;
     if (box.hidden) return;
-    box.querySelector('strong').textContent = state.won ? '通關！' : '英雄被門壓住了';
+    const victim = state.pieces.find((p) => E.isHero(p.ch) && !p.alive);
+    box.querySelector('strong').textContent = state.won ? '通關！' : `${E.HERO_NAMES[victim.ch]}${DEATHS[victim.death][0]}`;
     box.querySelector('p').textContent = state.won
-      ? `所有英雄都站上終點，共 ${history.length - 1} 步。` : '壓力板鬆開時，門會關上。復原一步再試試。';
+      ? `所有英雄都站上終點，共 ${history.length - 1} 步。` : `${DEATHS[victim.death][1]}復原一步再試試。`;
     const button = (text, action, main) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = text;
       b.className = main ? 'main' : '';
-      b.onclick = action;
+      b.onclick = () => action();
       return b;
     };
     const design = button('回到設計', () => root.App.setMode('design'), state.won);

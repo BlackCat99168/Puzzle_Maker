@@ -56,24 +56,29 @@ header {
 #play-board { box-shadow: 0 0 0 10px var(--panel), 0 18px 40px 8px #0008; }
 #play-board .piece { transition: transform .13s ease-out, opacity .2s; cursor: pointer; }
 #play-board .piece.active { filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 5px #fff); }
+.threats rect { fill: #f2601d; opacity: .16; }
+.effects { pointer-events: none; }
+.flash { animation: fade .7s ease-in forwards; }
+@keyframes fade { 40% { opacity: 1; } to { opacity: 0; } }
 .piece.gone { opacity: 0; pointer-events: none; }
 
 /* ---------- 設計 ---------- */
 #design {
-  display: grid; grid-template-columns: 200px minmax(0, 1fr) 270px; gap: 24px;
+  display: grid; grid-template-columns: 252px minmax(0, 1fr) 260px; gap: 24px;
   padding: 20px max(2.5vw, 16px); align-items: start;
 }
 .stage, aside, aside section { display: grid; gap: 12px; }
 aside { gap: 24px; }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 #level-name { flex: 1 1 180px; min-height: 44px; padding: 6px 12px; font-weight: 700; }
-#palette { display: grid; gap: 6px; }
-#palette button { display: flex; align-items: center; gap: 10px; padding: 4px 10px; text-align: left; }
-#palette svg { width: 34px; height: 34px; flex: none; }
+#palette { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#palette button { display: flex; align-items: center; gap: 6px; padding: 4px 7px; text-align: left; font-size: 15px; }
+#palette svg { width: 32px; height: 32px; flex: none; }
 #palette kbd { margin-left: auto; font: inherit; font-size: 13px; opacity: .7; }
-#colors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
-#colors button { padding: 4px; display: grid; place-items: center; }
-#colors svg { width: 30px; height: 30px; }
+.tools .hint { margin: 10px 0 4px; }
+.swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.swatches button { padding: 4px; display: grid; place-items: center; }
+.swatches svg { width: 30px; height: 30px; }
 #issues li { padding: 8px 12px; border-radius: 8px; background: var(--panel); font-size: 15px; }
 #issues li + li { margin-top: 6px; }
 #issues .error { color: var(--bad); font-weight: 700; }
@@ -128,7 +133,7 @@ dialog textarea { width: 100%; padding: 10px; resize: vertical; font: 16px/1.4 u
   #palette { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
   #palette button { gap: 6px; padding: 4px 8px; }
   #palette kbd { display: none; }
-  #colors { grid-template-columns: repeat(4, 56px); }
+  .swatches { grid-template-columns: repeat(4, 56px); }
   aside { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 }
 @media (max-width: 560px) {
@@ -137,4 +142,4 @@ dialog textarea { width: 100%; padding: 10px; resize: vertical; font: 16px/1.4 u
   #heroes button { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 8px 6px; text-align: center; }
   #steps { margin-right: auto; }
 }
-@media (prefers-reduced-motion: reduce) { #play-board .piece { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #play-board .piece { transition: none; } .flash { animation: none; } }

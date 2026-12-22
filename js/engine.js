@@ -2,8 +2,9 @@
  * 搬運英雄規則引擎。沒有任何畫面相依，瀏覽器與 Node 都能使用。
  *
  * 關卡格式（JSON）：
- *   floor   每列一個字串，地面層： . 空地  * 終點  r y b p 壓力板  R Y B P 門
+ *   floor   每列一個字串，地面層： . 空地  * 終點  r y b p 壓力板  R Y B P 門  M 怪物門
  *   objects 每列一個字串，物件層： . 無  # 牆壁  T 樹叢  c 水晶  1 戰士  2 盜賊  3 法師
+ *           g 哥布林  ^ v < > 火龍（符號就是面向）
  *   fences  鐵柵欄，放在兩格之間的邊上（. 無  x 有）；舊關卡可以沒有這個欄位
  *     v[y][x] 在 (x, y) 與 (x+1, y) 之間的直邊，共 高 列、每列 寬-1 個
  *     h[y][x] 在 (x, y) 與 (x, y+1) 之間的橫邊，共 高-1 列、每列 寬 個
@@ -20,10 +21,12 @@
   const COLORS = ['r', 'y', 'b', 'p'];
   const HEROES = { 1: 'warrior', 2: 'thief', 3: 'wizard' };
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-  const FLOOR_CHARS = '.*rybpRYBP';
-  const OBJECT_CHARS = '.#Tc123';
+  const DRAGONS = { '^': 'up', v: 'down', '<': 'left', '>': 'right' };
+  const FLOOR_CHARS = '.*rybpRYBPM';
+  const OBJECT_CHARS = '.#Tc123g^v<>';
 
   const isHero = (ch) => ch in HEROES;
+  const isMonster = (ch) => ch === 'g' || ch in DRAGONS;
   const isSolid = (ch) => ch === '#' || ch === 'T';
   const isPlate = (ch) => COLORS.includes(ch);
   const isDoor = (ch) => ch !== '.' && ch !== '*' && !isPlate(ch);
@@ -150,30 +153,34 @@
   // ---------- 遊戲進行 ----------
 
   /*
-   * state = { pieces, open, crushed, won }
-   *   pieces  可移動的東西 { id, ch, x, y, alive }，順序固定，方便畫面做動畫
-   *   open    各顏色的門是否開著
-   *   crushed 是否有英雄被門壓住
+   * state = { pieces, open, attacks, lost, won }
+   *   pieces  可移動的東西 { id, ch, x, y, alive, death }，順序固定，方便畫面做動畫
+   *           death 是死因：'fire'、'goblin' 或 'door'
+   *   open    各顏色的門與怪物門（m）是否開著
+   *   attacks 這一步造成擊殺的攻擊，格式見 findAttacks
+   *   lost    是否有英雄死亡
    */
   function start(level) {
     const pieces = [];
     level.objects.forEach((row, y) => [...row].forEach((ch, x) => {
-      if (ch === 'c' || isHero(ch)) pieces.push({ id: pieces.length, ch, x, y, alive: true });
+      if (ch !== '.' && !isSolid(ch)) pieces.push({ id: pieces.length, ch, x, y, alive: true });
     }));
-    const state = { pieces, open: openDoors(level, pieces), crushed: false, won: false };
+    const state = { pieces, open: openDoors(level, pieces), attacks: [], lost: false, won: false };
     state.won = isWon(level, pieces);
     return state;
   }
 
   const pieceAt = (pieces, x, y) => pieces.find((p) => p.alive && p.x === x && p.y === y);
 
-  /** 同色壓力板全部被壓住，該色的門才會打開；沒有壓力板的門永遠關著。 */
+  /** 同色壓力板全部被壓住，該色的門才會打開；沒有壓力板的門永遠關著。怪物全部死亡時怪物門打開。 */
   function openDoors(level, pieces) {
     const plates = {};
     level.floor.forEach((row, y) => [...row].forEach((ch, x) => {
       if (isPlate(ch)) (plates[ch] ||= []).push(Boolean(pieceAt(pieces, x, y)));
     }));
-    return Object.fromEntries(COLORS.map((c) => [c, Boolean(plates[c]) && plates[c].every(Boolean)]));
+    const open = Object.fromEntries(COLORS.map((c) => [c, Boolean(plates[c]) && plates[c].every(Boolean)]));
+    open.m = !pieces.some((p) => p.alive && isMonster(p.ch));
+    return open;
   }
 
   function isWon(level, pieces) {
@@ -189,9 +196,41 @@
     return isDoor(floor) && !open[floor.toLowerCase()];
   }
 
+  /**
+   * 找出所有怪物此刻的攻擊：[{ kind: 'fire' | 'goblin', dir, cells: [[x, y]], hits: [piece id] }]。
+   * 火焰會燒過沿路的英雄與怪物，直到被水晶、牆壁、樹叢、關著的門或鐵柵欄擋住。
+   * 哥布林攻擊上下左右相鄰的英雄與怪物，隔著鐵柵欄打不到。
+   */
+  function findAttacks(level, pieces, open) {
+    const attacks = [];
+    const canDie = (p) => p && (isHero(p.ch) || isMonster(p.ch));
+    for (const p of pieces) {
+      if (!p.alive || !isMonster(p.ch)) continue;
+      const dragon = p.ch in DRAGONS;
+      for (const dir of dragon ? [DRAGONS[p.ch]] : Object.keys(DIRS)) {
+        const [dx, dy] = DIRS[dir];
+        const cells = [];
+        const hits = [];
+        let { x, y } = p;
+        do {
+          if (hasFence(level, edgeOf(level, x, y, dx, dy))) break;
+          x += dx;
+          y += dy;
+          if (isBlocked(level, open, x, y)) break;
+          const target = pieceAt(pieces, x, y);
+          if (target && !canDie(target)) break;
+          cells.push([x, y]);
+          if (target) hits.push(target.id);
+        } while (dragon);
+        if (dragon || hits.length) attacks.push({ kind: dragon ? 'fire' : 'goblin', dir, cells, hits });
+      }
+    }
+    return attacks;
+  }
+
   /** 英雄往一個方向行動。回傳新的狀態；如果什麼都沒動就回傳 null。 */
   function move(level, state, heroChar, dir) {
-    if (state.won || state.crushed) return null;
+    if (state.won || state.lost) return null;
     const hero = state.pieces.find((p) => p.ch === heroChar && p.alive);
     if (!hero) return null;
     const [dx, dy] = DIRS[dir];
@@ -235,15 +274,21 @@
       const to = target.get(p.id);
       return to ? { ...p, x: to[0], y: to[1] } : p;
     });
-    // 移動完才更新門；門關上時，格子裡的水晶會碎掉，英雄會被壓住。
-    const open = openDoors(level, moved);
-    const pieces = moved.map((p) => (p.alive && isBlocked(level, open, p.x, p.y) ? { ...p, alive: false } : p));
-    const crushed = pieces.some((p) => isHero(p.ch) && !p.alive);
-    return { pieces, open, crushed, won: isWon(level, pieces) };
+    // 1. 移動完，所有怪物同時攻擊，所以互相打得到的怪物會同歸於盡。這時門還是移動前的狀態。
+    const attacks = findAttacks(level, moved, state.open).filter((a) => a.hits.length);
+    const death = new Map(attacks.flatMap((a) => a.hits.map((id) => [id, a.kind])));
+    const fought = moved.map((p) => (death.has(p.id) ? { ...p, alive: false, death: death.get(p.id) } : p));
+    // 2. 再更新門；門關上時，格子裡的水晶、怪物和英雄都會被壓壞。
+    const doors = openDoors(level, fought);
+    const pieces = fought.map((p) => (p.alive && isBlocked(level, doors, p.x, p.y) ? { ...p, alive: false, death: 'door' } : p));
+    const open = openDoors(level, pieces); // 最後一隻怪物可能是被門壓死的
+    const lost = pieces.some((p) => isHero(p.ch) && !p.alive);
+    return { pieces, open, attacks, lost, won: isWon(level, pieces) };
   }
 
   // ---------- 設計檢查 ----------
 
+  const HERO_NAMES = { 1: '戰士', 2: '盜賊', 3: '法師' };
   const COLOR_NAMES = { r: '紅', y: '黃', b: '藍', p: '紫' };
 
   /** 回傳 [{ level: 'error' | 'warning', text }]。error 代表無法試玩。 */
@@ -256,7 +301,7 @@
     const goals = floor.split('*').length - 1;
     if (!heroes) add('error', '還沒有放置英雄。');
     if (state.pieces.some((p) => isBlocked(level, state.open, p.x, p.y))) {
-      add('error', '有英雄或水晶一開始就卡在關著的門裡。');
+      add('error', '有英雄、怪物或水晶一開始就卡在關著的門裡。');
     }
     if (goals < heroes) add('warning', `有 ${heroes} 位英雄，但只有 ${goals} 個終點，無法通關。`);
     for (const c of COLORS) {
@@ -265,13 +310,18 @@
       if (door && !plate) add('warning', `${COLOR_NAMES[c]}門沒有對應的壓力板，永遠不會打開。`);
       if (plate && !door) add('warning', `${COLOR_NAMES[c]}壓力板沒有對應的門。`);
     }
+    if (floor.includes('M') && state.open.m) add('warning', '場上沒有怪物，怪物門一開始就是開的。');
+    const hit = new Set(findAttacks(level, state.pieces, state.open).flatMap((a) => a.hits));
+    for (const p of state.pieces) {
+      if (isHero(p.ch) && hit.has(p.id)) add('warning', `${HERO_NAMES[p.ch]}一開始就在怪物的攻擊範圍內，第一步之後還在裡面就會被擊殺。`);
+    }
     if (state.won) add('warning', '一開始就已經通關了。');
     return issues;
   }
 
   return {
-    GAME, MIN_SIZE, MAX_SIZE, COLORS, COLOR_NAMES, HEROES, DIRS,
-    isHero, isSolid, isPlate, isDoor, widthOf, heightOf,
-    createLevel, place, erase, setFence, edgeOf, hasFence, resize, parseLevel, start, move, check,
+    GAME, MIN_SIZE, MAX_SIZE, COLORS, COLOR_NAMES, HEROES, HERO_NAMES, DRAGONS, DIRS,
+    isHero, isMonster, isSolid, isPlate, isDoor, widthOf, heightOf,
+    createLevel, place, erase, setFence, edgeOf, hasFence, resize, parseLevel, start, findAttacks, move, check,
   };
 });

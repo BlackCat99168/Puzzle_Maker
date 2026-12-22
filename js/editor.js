@@ -12,22 +12,27 @@
     { id: '2', name: '盜賊', layer: 'objects', key: '2' },
     { id: '3', name: '法師', layer: 'objects', key: '3' },
     { id: 'c', name: '水晶', layer: 'objects', key: '4' },
+    { id: 'goblin', name: '哥布林', layer: 'objects', key: 'G' },
+    { id: 'dragon', name: '火龍', layer: 'objects', key: 'D' },
     { id: '#', name: '牆壁', layer: 'objects', key: '5' },
     { id: 'T', name: '樹叢', layer: 'objects', key: '6' },
     { id: '*', name: '終點', layer: 'floor', key: '7' },
     { id: 'plate', name: '壓力板', layer: 'floor', key: '8' },
     { id: 'door', name: '門', layer: 'floor', key: '9' },
+    { id: 'M', name: '怪物門', layer: 'floor', key: 'M' },
     { id: 'fence', name: '鐵柵欄', key: 'F' },
     { id: 'erase', name: '橡皮擦', key: '0' },
   ];
   const ERASE_REACH = 0.2; // 清除時，離柵欄多近（格）算是點到柵欄
   const ERASER = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M12 62 54 16l34 30-42 44H30z" fill="#f4a7a0"/><path d="M12 62 33 39l34 30-21 21H30z" fill="#fff" stroke="#8a5a55" stroke-width="4"/></svg>';
+  const DIR_NAMES = { up: '上', down: '下', left: '左', right: '右' };
   const SIDES = { top: '上', bottom: '下', left: '左', right: '右' };
 
   const board = $('edit-board');
   const store = load();
   let tool = '#';
   let color = 'r';
+  let facing = '>'; // 接下來放置的火龍面向
   let undoStack = [];
   let redoStack = [];
   let cursor = null; // 滑鼠或鍵盤所在的格子
@@ -103,9 +108,12 @@
 
   function apply(lv, { x, y }, erase) {
     if (erase || tool === 'erase') return E.erase(lv, x, y);
-    if (tool === 'plate') return E.place(lv, x, y, 'floor', color);
-    if (tool === 'door') return E.place(lv, x, y, 'floor', color.toUpperCase());
-    return E.place(lv, x, y, TOOLS.find((t) => t.id === tool).layer, tool);
+    return E.place(lv, x, y, TOOLS.find((t) => t.id === tool).layer, charOf(tool));
+  }
+
+  /** 工具目前會放下的符號；壓力板、門和火龍要看選了哪個顏色或面向。 */
+  function charOf(id) {
+    return { plate: color, door: color.toUpperCase(), goblin: 'g', dragon: facing }[id] || id;
   }
 
   // ---------- 畫面 ----------
@@ -145,7 +153,7 @@
   }
 
   function drawBoard() {
-    B.draw(board, level(), E.start(level()));
+    B.draw(board, level(), E.start(level()), { showFire: true });
     drawCursor();
   }
 
@@ -162,11 +170,10 @@
   }
 
   function renderTools() {
-    $('palette').innerHTML = TOOLS.map((t) => {
-      const ch = t.id === 'plate' ? color : t.id === 'door' ? color.toUpperCase() : t.id;
-      return `<button type="button" data-tool="${t.id}" aria-pressed="${t.id === tool}">${
-        t.layer ? B.icon(t.layer, ch) : t.id === 'fence' ? B.FENCE_ICON : ERASER}<span>${t.name}</span><kbd>${t.key}</kbd></button>`;
-    }).join('');
+    $('palette').innerHTML = TOOLS.map((t) => `<button type="button" data-tool="${t.id}" aria-pressed="${t.id === tool}">${
+        t.layer ? B.icon(t.layer, charOf(t.id)) : t.id === 'fence' ? B.FENCE_ICON : ERASER}<span>${t.name}</span><kbd>${t.key}</kbd></button>`).join('');
+    $('facings').innerHTML = Object.entries(E.DRAGONS).map(([ch, dir]) =>
+      `<button type="button" data-facing="${ch}" aria-pressed="${ch === facing}" aria-label="面向${DIR_NAMES[dir]}" title="面向${DIR_NAMES[dir]}">${B.icon('objects', ch)}</button>`).join('');
     $('colors').innerHTML = E.COLORS.map((c) =>
       `<button type="button" data-color="${c}" aria-pressed="${c === color}" aria-label="${E.COLOR_NAMES[c]}色" title="${E.COLOR_NAMES[c]}色">${B.icon('floor', c)}</button>`).join('');
   }
@@ -181,6 +188,11 @@
   function pickColor(c) {
     color = c;
     pickTool(tool === 'door' ? 'door' : 'plate');
+  }
+
+  function pickFacing(ch) {
+    facing = ch;
+    pickTool('dragon');
   }
 
   // ---------- 滑鼠與觸控 ----------
@@ -286,6 +298,9 @@
     if (e.altKey) return;
     const key = /^(?:Digit|Numpad|Key)(\w)$/.exec(e.code)?.[1];
     const picked = TOOLS.find((t) => t.key === key);
+    if (picked?.id === 'dragon' && tool === 'dragon') { // 再按一次 D：順時針轉向
+      return pickFacing({ '^': '>', '>': 'v', v: '<', '<': '^' }[facing]);
+    }
     if (picked) return pickTool(picked.id);
     if (e.code === 'KeyC') return pickColor(E.COLORS[(E.COLORS.indexOf(color) + 1) % E.COLORS.length]);
     if (e.code === 'KeyP') return root.App.setMode('play');
@@ -321,6 +336,10 @@
     const b = e.target.closest('button');
     if (b) pickColor(b.dataset.color);
   });
+  $('facings').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) pickFacing(b.dataset.facing);
+  });
   $('undo').onclick = undo;
   $('redo').onclick = redo;
   $('clear').onclick = () => {
@@ -334,7 +353,7 @@
     renderLevels();
   });
 
-  $('resize').innerHTML = Object.entries(SIDES).map(([side, name]) => `<div><span>${name}側</span>
+  $('resize').innerHTML = Object.entries(SIDES).map(([side, name]) => `<div><span>${name}</span>
     <button type="button" data-side="${side}" data-delta="-1" aria-label="${name}側減少一格">−</button>
     <button type="button" data-side="${side}" data-delta="1" aria-label="${name}側增加一格">+</button></div>`).join('');
   $('resize').addEventListener('click', (e) => {

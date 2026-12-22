@@ -52,13 +52,76 @@
       <path d="M56 3l11 27c-4-2-8-2-12-3z" fill="#482479"/><path d="M47 16l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z" fill="#ffe08a"/>`,
   };
 
+  // ---------- 怪物 ----------
+  OBJECT.g = `${shadow}<path d="M29 87c-1-22 6-32 21-32s22 10 21 32z" fill="#7a5230"/>
+    <path d="M56 56c11 4 16 13 15 31H60c2-12 1-23-4-31z" fill="#4e321b"/>
+    <path d="M30 40 4 26c2 18 12 27 28 27zM70 40l26-14c-2 18-12 27-28 27z" fill="#a9b83a"/>
+    <path d="M28 41c0-32 44-32 44 0 0 15-8 23-22 23s-22-8-22-23z" fill="#c0cf4a"/>
+    <path d="M55 17c22 3 23 46-5 47 12-10 14-30 5-47z" fill="#83912a"/>
+    <path d="M34 34l12 5v6c-7 2-12-3-12-11zM66 34l-12 5v6c7 2 12-3 12-11z" fill="#fff3b0"/>
+    <circle cx="42" cy="41" r="2.8" fill="#8f1d14"/><circle cx="58" cy="41" r="2.8" fill="#8f1d14"/>
+    <path d="M38 52h24l-3 6H41z" fill="#3d2513"/><path d="M41 52h5l-2 5zM54 52h5l-3 5z" fill="#fff"/>
+    <path d="M80 86 86 54" stroke="#5a3a1f" stroke-width="7" stroke-linecap="round"/><path d="M86 57l3-17" stroke="#7d5730" stroke-width="13" stroke-linecap="round"/>`;
+
+  const dragonSide = `<path d="M44 58C40 30 22 16 6 16c4 10 4 18 1 27 9-2 13 2 14 10 6-4 13-1 23 5z" fill="#8d2f12"/>
+    <path d="M30 86C10 86 2 74 6 60c4 10 12 12 24 8z" fill="#c9481d"/>
+    <path d="M22 80c0-20 14-27 27-27 6 0 5-22 17-27l20 26c-10 4-12 8-13 16-1 11-9 18-21 18H28c-4 0-6-2-6-6z" fill="#e2612a"/>
+    <path d="M50 86c12-1 19-7 21-18 1-7 3-11 8-13-8-1-14 3-16 11-2 9-7 15-13 20z" fill="#ffd27a"/>
+    <path d="M56 38c-2-16 10-22 21-19l18 13c3 3 2 9-3 10l-16 3c-8 1-18 0-20-7z" fill="#e2612a"/>
+    <path d="M62 20 50 6c12 0 18 3 22 12z" fill="#ffe9c2"/><circle cx="75" cy="29" r="4" fill="#fff3b0"/><circle cx="76.500" cy="29" r="2" fill="#2b1a12"/>
+    <path d="M78 41l16-4" stroke="#8d2f12" stroke-width="3" stroke-linecap="round"/>
+    <path d="M32 78h9v11h-9zM54 78h9v11h-9z" fill="#b63f17"/>`;
+  const dragonBody = `<path d="M40 52C30 30 16 26 3 30c6 7 7 15 5 24 9-2 13 2 15 10 5-4 10-4 17-2zM60 52c10-22 24-26 37-22-6 7-7 15-5 24-9-2-13 2-15 10-5-4-10-4-17-2z" fill="#8d2f12"/>
+    <path d="M27 72c0-17 9-26 23-26s23 9 23 26c0 11-9 17-23 17s-23-6-23-17z" fill="#e2612a"/>`;
+  const horns = '<path d="M37 24 27 5c10 2 16 7 19 15zM63 24 73 5c-10 2-16 7-19 15z" fill="#ffe9c2"/>';
+  const DRAGON = {
+    '>': dragonSide,
+    '<': `<g transform="matrix(-1 0 0 1 100 0)">${dragonSide}</g>`,
+    v: `${dragonBody}<path d="M37 74c0-12 5-19 13-19s13 7 13 19c0 9-5 14-13 14s-13-5-13-14z" fill="#ffd27a"/>${horns}
+      <path d="M31 31c0-22 38-22 38 0 0 8-5 12-6 20-1 7-6 10-13 10s-12-3-13-10c-1-8-6-12-6-20z" fill="#e2612a"/>
+      <circle cx="41" cy="33" r="4.500" fill="#fff3b0"/><circle cx="59" cy="33" r="4.500" fill="#fff3b0"/><circle cx="41" cy="34" r="2.200" fill="#2b1a12"/><circle cx="59" cy="34" r="2.200" fill="#2b1a12"/>
+      <circle cx="45" cy="51" r="2.500" fill="#8d2f12"/><circle cx="55" cy="51" r="2.500" fill="#8d2f12"/>`,
+    '^': `<path d="M50 80c14 0 24 4 22 14-8-4-18-3-26-2z" fill="#c9481d"/>${dragonBody}
+      <path d="M31 34c0-10 6-14 8-20 2-7 20-7 22 0 2 6 8 10 8 20 0 12-8 18-19 18s-19-6-19-18z" fill="#e2612a"/>${horns}
+      <path d="M50 22l6 12H44zM50 38l7 13H43zM50 55l7 13H43zM50 71l6 11H44z" fill="#8d2f12"/>`,
+  };
+  const CHEVRON = { '^': 0, '>': 90, v: 180, '<': 270 };
+  for (const [ch, art] of Object.entries(DRAGON)) { // 邊緣的小箭頭標出噴火方向
+    OBJECT[ch] = `${shadow}${art}<path d="M50 0 60 9H40z" transform="rotate(${CHEVRON[ch]} 50 50)" fill="#ffb02e" stroke="#7a2408" stroke-width="2"/>`;
+  }
+
+  const flame = `<path d="M-4 50C10 22 34 34 48 24c16-8 34 2 56 26-22 24-40 34-56 26C34 66 10 78-4 50z" fill="#f2601d"/>
+    <path d="M0 50c14-15 28-8 42-14 14-5 26 2 44 14-18 12-30 19-44 14C28 58 14 65 0 50z" fill="#ffc23d"/>
+    <path d="M8 50c14-7 34-7 56 0-22 7-42 7-56 0z" fill="#fff3c4"/>`;
+  const slash = '<path d="M22 18c22 14 40 34 52 64M42 12c18 14 32 32 42 56M10 34c20 12 36 28 46 52" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>';
+
+  /** 造成擊殺的攻擊特效，畫出來後會自己淡出。 */
+  function attackArt({ kind, dir, cells }) {
+    const turn = { right: 0, down: 90, left: 180, up: 270 }[dir];
+    return cells.map(([x, y]) => `<g transform="translate(${x * 100} ${y * 100})">${
+      kind === 'fire' ? `<g transform="rotate(${turn} 50 50)">${flame}</g>` : slash}</g>`).join('');
+  }
+
   const goal = `<rect x="7" y="7" width="86" height="86" rx="12" fill="#f7f3d6" opacity=".9"/>
     <rect x="14" y="14" width="72" height="72" rx="8" fill="none" stroke="#d39b1d" stroke-width="4"/>
     <path d="M50 21 57 43 79 50 57 57 50 79 43 57 21 50 43 43z" fill="#e7a91f"/><path d="M50 21v58L43 57 21 50l22-7z" fill="#ffd969"/>`;
 
+  function monsterDoor(open) {
+    if (open) {
+      return `<rect x="5" y="5" width="90" height="90" fill="#3a2028" opacity=".2"/>
+        <path d="M4 26V4h22M74 4h22v22M96 74v22H74M26 96H4V74" fill="none" stroke="#5b2630" stroke-width="9"/>`;
+    }
+    return `<rect x="3" y="3" width="94" height="94" rx="6" fill="#241519"/>
+      <path d="M12 9h14v82H12zM32 9h14v82H32zM54 9h14v82H54zM74 9h14v82H74z" fill="#6d3440"/>
+      <path d="M22 45c0-38 56-38 56 0 0 12-5 16-11 19v13H33V64c-6-3-11-7-11-19z" fill="#f1e4cf" stroke="#241519" stroke-width="5"/>
+      <path d="M31 46c0-10 15-8 15 1 0 8-15 8-15-1zM69 46c0-10-15-8-15 1 0 8 15 8 15-1z" fill="#b3261e"/>
+      <path d="M50 54l5 9H45z" fill="#241519"/><path d="M43 67v10M50 67v10M57 67v10" stroke="#241519" stroke-width="3"/>`;
+  }
+
   function floorArt(ch, down) {
     if (ch === '.') return '';
     if (ch === '*') return goal;
+    if (ch === 'M') return monsterDoor(down);
     const c = COLOR[ch.toLowerCase()];
     const mark = `<g fill="${c.dark}">${c.mark}</g>`;
     if (E.isPlate(ch)) {
@@ -104,7 +167,7 @@
     svg.style.setProperty('--w', w);
     svg.style.setProperty('--h', h);
     if (!svg.querySelector('.ground')) {
-      svg.innerHTML = '<g class="ground"></g><g class="fences"></g><g class="pieces"></g><g class="overlay"></g>';
+      svg.innerHTML = '<g class="ground"></g><g class="fences"></g><g class="threats"></g><g class="pieces"></g><g class="effects"></g><g class="overlay"></g>';
     }
     let ground = '';
     for (let y = 0; y < h; y++) {
@@ -121,6 +184,13 @@
 
     svg.querySelector('.fences').innerHTML = ['v', 'h'].flatMap((kind) => level.fences[kind].flatMap((row, y) =>
       [...row].map((ch, x) => (ch === 'x' ? fenceArt({ kind, x, y }) : '')))).join('');
+
+    // 設計時標出火龍現在會燒到的格子
+    svg.querySelector('.threats').innerHTML = !options.showFire ? '' : E.findAttacks(level, state.pieces, state.open)
+      .filter((a) => a.kind === 'fire')
+      .flatMap((a) => a.cells.map(([x, y]) => `<rect x="${x * 100 + 8}" y="${y * 100 + 8}" width="84" height="84" rx="10"/>`)).join('');
+    svg.querySelector('.effects').innerHTML =
+      options.attacks?.length ? `<g class="flash">${options.attacks.map(attackArt).join('')}</g>` : ''; // 換新節點，動畫才會重播
 
     const layer = svg.querySelector('.pieces');
     const old = new Map([...layer.children].map((n) => [n.dataset.key, n]));

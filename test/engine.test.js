@@ -102,18 +102,89 @@ test('同色壓力板要全部壓住，門才會開', () => {
 test('門關上時水晶會碎掉', () => {
   const { rows, state } = play(level(['1..', '.c.'], ['r..', '.R.']), ['1', 'right']);
   assert.deepEqual(rows, ['.1.', '...']);
-  assert.equal(state.crushed, false);
+  assert.equal(state.lost, false);
 });
 test('門關上時壓住英雄即失敗，之後不能再行動', () => {
   const lv = level(['1..', '.2.'], ['r..', '.R.']);
   const { state } = play(lv, ['1', 'right']);
-  assert.equal(state.crushed, true);
+  assert.equal(state.lost, true);
+  assert.equal(state.pieces.find((p) => p.ch === '2').death, 'door');
   assert.equal(E.move(lv, state, '1', 'right'), null);
 });
 test('盜賊離開壓力板時把水晶拉上去，門維持打開', () => {
   const { rows, state } = play(level(['c2..'], ['.rR.']), ['2', 'right']);
   assert.equal(rows[0], '.c2.');
   assert.equal(state.open.r, true);
+});
+test('哥布林擊殺上下左右相鄰的英雄，斜角不會', () => {
+  for (const [rows, dir] of [[['1..g'], 'right'], [['g..1'], 'left'], [['1', '.', '.', 'g'], 'down'], [['g', '.', '.', '1'], 'up']]) {
+    const near = play(level(rows), ['1', dir]).state;
+    assert.equal(near.lost, false);
+    const hit = play(level(rows), ['1', dir], ['1', dir]).state;
+    assert.equal(hit.lost, true);
+    assert.equal(hit.pieces.find((p) => p.ch === '1').death, 'goblin');
+  }
+  assert.equal(play(level(['1..', '..g']), ['1', 'right']).state.lost, false);
+});
+test('相鄰的哥布林同歸於盡，也會殺死沒有面向牠的火龍', () => {
+  assert.equal(after('1.cg.g', '1', 'right'), '.1cg.g');
+  assert.equal(play(level(['1cg.g.']), ['1', 'right']).rows[0], '.1c...');
+  assert.equal(play(level(['1cg.>.']), ['1', 'right']).rows[0], '.1cg..');
+});
+test('火焰燒過沿路所有英雄與怪物，被水晶、牆壁、樹叢擋住', () => {
+  const burn = (row) => play(level([row + '#', '1.' + '.'.repeat(row.length - 1)]), ['1', 'right']).rows[0];
+  assert.equal(burn('>.g.v.g'), '>......#');
+  assert.equal(burn('>.g.c.g'), '>...c.g#');
+  assert.equal(burn('>.g.#.g'), '>...#.g#');
+  assert.equal(burn('>.g.T.g'), '>...T.g#');
+});
+test('火龍四個面向都會噴火，而且只朝面向', () => {
+  for (const [rows, dir] of [[['>..', '..1'], 'up'], [['..<', '1..'], 'up'], [['v.', '..', '.1'], 'left'], [['.1', '..', '^.'], 'left']]) {
+    const { state } = play(level(rows), ['1', dir]);
+    assert.equal(state.lost, true);
+    assert.equal(state.pieces.find((p) => p.ch === '1').death, 'fire');
+  }
+  assert.equal(play(level(['<..', '..1']), ['1', 'up']).state.lost, false);
+});
+test('怪物可以被推、拉、交換，火龍的面向不變', () => {
+  assert.equal(after('1c>.', '1', 'right'), '.1c>');
+  assert.equal(after('>2..', '2', 'right').includes('2'), false); // 拉著朝自己的火龍走，會被燒到
+  assert.equal(after('<2.', '2', 'right'), '.<2');
+  assert.equal(after('3..<.', '3', 'right'), '<..3.');
+});
+test('鐵柵欄擋住哥布林的攻擊與火焰', () => {
+  const run = (lv) => play(lv, ['1', 'up']).state.lost;
+  assert.equal(run(level(['g.', '.1'])), true);
+  assert.equal(run(fence(level(['g.', '.1']), 'v', 0, 0)), false);
+  assert.equal(run(level(['>..', '..1'])), true);
+  assert.equal(run(fence(level(['>..', '..1']), 'v', 1, 0)), false);
+});
+test('關著的門擋住火焰，開著的門不會', () => {
+  assert.equal(play(level(['>..g', '1...'], ['.R..', '..r.']), ['1', 'right']).rows[0], '>..g');
+  assert.equal(play(level(['>..g', '1.c.'], ['.R..', '..r.']), ['1', 'right']).rows[0], '>...');
+});
+test('怪物會壓住壓力板，死掉後門就關上', () => {
+  const lv = level(['>.cg', '1...'], ['...r', '..R.']);
+  assert.equal(E.start(lv).open.r, true);
+  const burned = play(level(['>.g.', '1...'], ['..r.', '...R']), ['1', 'right']).state;
+  assert.equal(burned.open.r, false);
+});
+test('所有怪物死亡後怪物門才打開', () => {
+  const lv = level(['1cg.g.', '......'], ['......', 'M.....']);
+  assert.equal(E.start(lv).open.m, false);
+  assert.equal(play(lv, ['1', 'down']).rows[0][0], '1');
+  const { rows, state } = play(lv, ['1', 'right'], ['1', 'left'], ['1', 'down']);
+  assert.equal(state.open.m, true);
+  assert.deepEqual(rows, ['..c...', '1.....']);
+});
+test('最後一隻怪物被門壓死時，怪物門同一步打開', () => {
+  const { state } = play(level(['1..', '..g'], ['r.M', '..R']), ['1', 'right']);
+  assert.equal(state.pieces.find((p) => p.ch === 'g').death, 'door');
+  assert.equal(state.open.m, true);
+});
+test('沒有移動成功就不會觸發怪物攻擊', () => {
+  const lv = level(['1g']);
+  assert.equal(E.move(lv, E.start(lv), '1', 'left'), null);
 });
 test('所有英雄都站上終點才通關', () => {
   const lv = level(['1..2.'], ['.*..*']);
@@ -162,6 +233,9 @@ test('設計檢查', () => {
   assert.deepEqual(kinds(level(['1.'], ['R*'])), ['error', 'warning']);
   assert.deepEqual(kinds(level(['1.'])), ['warning']);
   assert.deepEqual(kinds(level(['1.'], ['.*'])), []);
+  assert.deepEqual(kinds(level(['1.'], ['M*'])), ['warning']);
+  assert.deepEqual(kinds(level(['1g.'], ['..*'])), ['warning']);
+  assert.deepEqual(kinds(level(['1..>'], ['.*M.'])), []);
 });
 test('內建範例沒有警告，而且照解法走可以通關', () => {
   const solutions = {
