@@ -252,3 +252,10 @@ test('內建範例沒有警告，而且照解法走可以通關', () => {
     assert.equal(play(lv, ...steps).state.won, true, s.name);
   }
 });
+test('重播通關紀錄', () => {
+  const lv = level(['1..'], ['..*']);
+  assert.equal(E.encodeMove('1', 'right'), '1r');
+  assert.equal(E.replay(lv, '1r1r').won, true);
+  assert.equal(E.replay(lv, '1r').won, false);
+  for (const bad of ['1u1r1r', '1r1r1l', '2r', '1r1', '4r', null, '1l1r'.repeat(E.MAX_MOVES)]) assert.equal(E.replay(lv, bad), null);
+});

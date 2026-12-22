@@ -15,6 +15,7 @@
   <div class="modes" role="group" aria-label="介面">
     <button id="mode-design" type="button" aria-pressed="true">設計</button>
     <button id="mode-play" type="button" aria-pressed="false">試玩</button>
+    <button id="mode-online" type="button" aria-pressed="false">線上關卡</button>
   </div>
 </header>
 
@@ -50,6 +51,7 @@
     <section>
       <h2>我的關卡</h2>
       <ul id="levels"></ul>
+      <button id="publish-level" type="button" class="main">發布到線上</button>
       <div class="row">
         <button id="new-level" type="button">新關卡</button>
         <button id="copy-level" type="button">複製一份</button>
@@ -67,10 +69,12 @@
 <main id="play" hidden>
   <div class="bar">
     <h2 id="play-name"></h2>
+    <button id="play-link" type="button" hidden>複製連結</button>
     <span id="steps" aria-live="polite"></span>
     <button id="play-undo" type="button">復原一步</button>
     <button id="restart" type="button">重新開始</button>
   </div>
+  <p id="play-author" hidden></p>
   <div class="frame">
     <svg id="play-board" class="board" role="img" aria-label="試玩棋盤"></svg>
     <div id="result" role="status" hidden>
@@ -88,15 +92,41 @@
       <button data-dir="right" type="button" aria-label="右"><svg viewBox="0 0 24 24"><path d="M18 12L8 19V5z"/></svg></button>
     </div>
   </div>
-  <p class="hint">方向鍵或 WASD 移動，1／2／3 或 Tab 換英雄，Z 復原，R 重來，Esc 回到設計。</p>
+  <p class="hint">方向鍵或 WASD 移動，1／2／3 或 Tab 換英雄，Z 復原，R 重來，Esc 離開。</p>
 </main>
 
+<main id="online" hidden>
+  <div class="bar">
+    <h2>線上關卡</h2>
+    <button id="online-all" type="button" aria-pressed="true">全部</button>
+    <button id="online-mine" type="button" aria-pressed="false">我發布的</button>
+  </div>
+  <p class="hint">每一關都由作者實際通關過，並經過系統驗證。</p>
+  <ul id="online-levels"></ul>
+  <p id="online-status" role="status"></p>
+  <button id="online-retry" type="button" hidden>再試一次</button>
+  <button id="online-more" type="button" hidden>載入更多</button>
+</main>
+
+<dialog id="publish" aria-labelledby="publish-title">
+  <form id="publish-form">
+    <h2 id="publish-title"></h2>
+    <label>關卡名稱<input id="publish-name" type="text" maxlength="60" required></label>
+    <label>暱稱<input id="publish-author" type="text" maxlength="20" required autocomplete="nickname"></label>
+    <p class="hint">關卡名稱和暱稱會公開。只有這個瀏覽器能修改或刪除你發布的關卡，清除瀏覽資料後就無法再修改。</p>
+    <p id="publish-error" class="problem" role="alert"></p>
+    <div class="row">
+      <button id="publish-ok" type="submit" class="main"></button>
+      <button id="publish-cancel" type="button">取消</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="dialog">
   <form method="dialog">
     <h2 id="dialog-title"></h2>
     <p id="dialog-text"></p>
     <textarea id="dialog-data" rows="9" spellcheck="false" aria-label="關卡資料"></textarea>
-    <p id="dialog-error" role="alert"></p>
+    <p id="dialog-error" class="problem" role="alert"></p>
     <div class="row">
       <button id="dialog-ok" type="button" class="main"></button>
       <button id="dialog-file" type="button"></button>
@@ -112,6 +142,7 @@
 <script src="js/board.js"></script>
 <script src="js/editor.js"></script>
 <script src="js/play.js"></script>
+<script src="js/online.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

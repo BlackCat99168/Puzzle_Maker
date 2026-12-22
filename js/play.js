@@ -1,4 +1,4 @@
-/* 試玩介面：只讀取設計好的關卡，不會改到它。 */
+/* 試玩介面：玩自己的設計或線上關卡，不會改到關卡內容。 */
 (function (root) {
   'use strict';
   const E = root.HaulingEngine;
@@ -21,14 +21,19 @@
 
   const board = $('play-board');
   let level = null;
-  let history = []; // 每一步的狀態，最後一個是現在
+  let online = null; // 正在玩的線上關卡；試玩自己的設計時是 null
+  let history = []; // 每一步的狀態，最後一個是現在；by 是走到這裡的那一步
   let active = null;
 
   const now = () => history[history.length - 1];
   const heroes = () => now().pieces.filter((p) => E.isHero(p.ch)).map((p) => p.ch).sort();
 
-  function open(next) {
+  function open(next, item = null) {
     level = next;
+    online = item;
+    $('play-author').hidden = !online;
+    $('play-link').hidden = !online;
+    if (online) $('play-author').textContent = `${online.author} 設計，作者用 ${online.steps} 步通關`;
     board.replaceChildren();
     restart();
     active = heroes()[0];
@@ -49,7 +54,7 @@
   function go(dir) {
     const next = E.move(level, now(), active, dir);
     if (!next) return;
-    history.push(next);
+    history.push({ ...next, by: E.encodeMove(active, dir) });
     render(next.attacks);
   }
 
@@ -94,10 +99,14 @@
       b.onclick = () => action();
       return b;
     };
-    const design = button('回到設計', () => root.App.setMode('design'), state.won);
+    const canPublish = !online && root.Online.available && history.length > 1;
+    const publish = button(level.onlineId ? '更新線上版本' : '發布這一關',
+      () => root.Online.publish(level, history.slice(1).map((s) => s.by).join('')), true);
     box.querySelector('.row').replaceChildren(...(state.won
-      ? [design, button('再玩一次', restart)] : [button('復原一步', undo, true), button('重新開始', restart)]));
+      ? [...(canPublish ? [publish] : []), button(online ? '回到線上關卡' : '回到設計', leave, !canPublish), button('再玩一次', restart)] : [button('復原一步', undo, true), button('重新開始', restart)]));
   }
+
+  const leave = () => root.App.setMode(online ? 'online' : 'design');
 
   function onKey(e) {
     if (e.ctrlKey || e.metaKey) {
@@ -111,11 +120,12 @@
     else if (e.code === 'Tab') { e.preventDefault(); cycle(e.shiftKey ? -1 : 1); }
     else if (e.code === 'KeyZ') undo();
     else if (e.code === 'KeyR' && !e.repeat) restart();
-    else if (e.code === 'Escape') root.App.setMode('design');
+    else if (e.code === 'Escape') leave();
   }
 
   $('play-undo').onclick = undo;
   $('restart').onclick = restart;
+  $('play-link').onclick = () => root.Online.copyLink(online.id);
   $('heroes').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (b) select(b.dataset.hero);

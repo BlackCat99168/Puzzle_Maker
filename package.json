@@ -1,9 +1,17 @@
 {
   "name": "puzzle-maker",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "沉星之序風格的謎題關卡編輯器",
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
+    "deploy": "wrangler deploy && wrangler d1 migrations apply DB --remote"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.2"
+  },
+  "engines": {
+    "node": ">=22.19.0"
   }
 }
