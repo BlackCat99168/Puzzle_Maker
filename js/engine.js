@@ -1,0 +1,237 @@
+/*
+ * 搬運英雄規則引擎。沒有任何畫面相依，瀏覽器與 Node 都能使用。
+ *
+ * 關卡格式（JSON）：
+ *   floor   每列一個字串，地面層： . 空地  * 終點  r y b p 壓力板  R Y B P 門
+ *   objects 每列一個字串，物件層： . 無  # 牆壁  T 樹叢  c 水晶  1 戰士  2 盜賊  3 法師
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.HaulingEngine = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const GAME = 'heroes-of-hauling';
+  const MIN_SIZE = 1;
+  const MAX_SIZE = 20;
+  const COLORS = ['r', 'y', 'b', 'p'];
+  const HEROES = { 1: 'warrior', 2: 'thief', 3: 'wizard' };
+  const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  const FLOOR_CHARS = '.*rybpRYBP';
+  const OBJECT_CHARS = '.#Tc123';
+
+  const isHero = (ch) => ch in HEROES;
+  const isSolid = (ch) => ch === '#' || ch === 'T';
+  const isPlate = (ch) => COLORS.includes(ch);
+  const isDoor = (ch) => ch !== '.' && ch !== '*' && !isPlate(ch);
+
+  // ---------- 關卡資料 ----------
+
+  function createLevel(name, width, height) {
+    const rows = () => Array.from({ length: height }, () => '.'.repeat(width));
+    return { game: GAME, version: 1, name, floor: rows(), objects: rows() };
+  }
+
+  const widthOf = (level) => level.floor[0].length;
+  const heightOf = (level) => level.floor.length;
+
+  function setChar(rows, x, y, ch) {
+    return rows.map((row, i) => (i === y ? row.slice(0, x) + ch + row.slice(x + 1) : row));
+  }
+
+  /** 在一格放上物件或地面，回傳新的關卡。牆壁與樹叢會佔滿整格；每位英雄只會有一個。 */
+  function place(level, x, y, layer, ch) {
+    let { floor, objects } = level;
+    if (layer === 'objects') {
+      if (isHero(ch)) objects = objects.map((row) => row.replace(ch, '.'));
+      objects = setChar(objects, x, y, ch);
+      if (isSolid(ch)) floor = setChar(floor, x, y, '.');
+    } else {
+      floor = setChar(floor, x, y, ch);
+      if (ch !== '.' && isSolid(objects[y][x])) objects = setChar(objects, x, y, '.');
+    }
+    return { ...level, floor, objects };
+  }
+
+  /** 先清掉上層的物件，沒有物件才清地面。 */
+  function erase(level, x, y) {
+    return place(level, x, y, level.objects[y][x] !== '.' ? 'objects' : 'floor', '.');
+  }
+
+  /** 從某一側增加（+1）或移除（-1）一列／一欄。超出尺寸限制時回傳原關卡。 */
+  function resize(level, side, delta) {
+    const vertical = side === 'top' || side === 'bottom';
+    const size = (vertical ? heightOf(level) : widthOf(level)) + delta;
+    if (size < MIN_SIZE || size > MAX_SIZE) return level;
+    const blank = '.'.repeat(widthOf(level));
+    const change = (rows) => {
+      if (side === 'top') return delta > 0 ? [blank, ...rows] : rows.slice(1);
+      if (side === 'bottom') return delta > 0 ? [...rows, blank] : rows.slice(0, -1);
+      if (side === 'left') return rows.map((r) => (delta > 0 ? '.' + r : r.slice(1)));
+      return rows.map((r) => (delta > 0 ? r + '.' : r.slice(0, -1)));
+    };
+    return { ...level, floor: change(level.floor), objects: change(level.objects) };
+  }
+
+  /** 檢查外部資料並回傳乾淨的關卡；格式不對就丟出可直接顯示的錯誤。 */
+  function parseLevel(data) {
+    if (typeof data === 'string') {
+      try {
+        data = JSON.parse(data);
+      } catch {
+        throw new Error('這不是有效的 JSON。');
+      }
+    }
+    if (!data || data.game !== GAME) throw new Error('這不是「搬運英雄」的關卡資料。');
+    if (data.version !== 1) throw new Error('不支援這個關卡版本。');
+    const { floor, objects } = data;
+    const isRows = (v) => Array.isArray(v) && v.every((r) => typeof r === 'string');
+    if (!isRows(floor) || !isRows(objects)) throw new Error('關卡缺少地圖資料。');
+    const h = floor.length;
+    const w = h ? floor[0].length : 0;
+    if (h < MIN_SIZE || w < MIN_SIZE || h > MAX_SIZE || w > MAX_SIZE) {
+      throw new Error(`地圖的長寬必須在 ${MIN_SIZE} 到 ${MAX_SIZE} 格之間。`);
+    }
+    if (objects.length !== h || [...floor, ...objects].some((r) => r.length !== w)) {
+      throw new Error('地圖每一列的長度不一致。');
+    }
+    if ([...floor.join('')].some((c) => !FLOOR_CHARS.includes(c)) ||
+        [...objects.join('')].some((c) => !OBJECT_CHARS.includes(c))) {
+      throw new Error('地圖裡有無法辨識的符號。');
+    }
+    for (const hero of Object.keys(HEROES)) {
+      if (objects.join('').split(hero).length > 2) throw new Error('同一位英雄出現了兩次以上。');
+    }
+    if (floor.some((r, y) => [...r].some((c, x) => c !== '.' && isSolid(objects[y][x])))) {
+      throw new Error('牆壁或樹叢不能和地面機關放在同一格。');
+    }
+    const name = typeof data.name === 'string' ? data.name.slice(0, 60) : '';
+    return { game: GAME, version: 1, name: name || '未命名關卡', floor: [...floor], objects: [...objects] };
+  }
+
+  // ---------- 遊戲進行 ----------
+
+  /*
+   * state = { pieces, open, crushed, won }
+   *   pieces  可移動的東西 { id, ch, x, y, alive }，順序固定，方便畫面做動畫
+   *   open    各顏色的門是否開著
+   *   crushed 是否有英雄被門壓住
+   */
+  function start(level) {
+    const pieces = [];
+    level.objects.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch === 'c' || isHero(ch)) pieces.push({ id: pieces.length, ch, x, y, alive: true });
+    }));
+    const state = { pieces, open: openDoors(level, pieces), crushed: false, won: false };
+    state.won = isWon(level, pieces);
+    return state;
+  }
+
+  const pieceAt = (pieces, x, y) => pieces.find((p) => p.alive && p.x === x && p.y === y);
+
+  /** 同色壓力板全部被壓住，該色的門才會打開；沒有壓力板的門永遠關著。 */
+  function openDoors(level, pieces) {
+    const plates = {};
+    level.floor.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (isPlate(ch)) (plates[ch] ||= []).push(Boolean(pieceAt(pieces, x, y)));
+    }));
+    return Object.fromEntries(COLORS.map((c) => [c, Boolean(plates[c]) && plates[c].every(Boolean)]));
+  }
+
+  function isWon(level, pieces) {
+    const heroes = pieces.filter((p) => isHero(p.ch));
+    return heroes.length > 0 && heroes.every((p) => p.alive && level.floor[p.y][p.x] === '*');
+  }
+
+  /** 牆壁、樹叢、關著的門與地圖外面都會擋住移動和法師的視線。 */
+  function isBlocked(level, open, x, y) {
+    if (y < 0 || x < 0 || y >= heightOf(level) || x >= widthOf(level)) return true;
+    if (isSolid(level.objects[y][x])) return true;
+    const floor = level.floor[y][x];
+    return isDoor(floor) && !open[floor.toLowerCase()];
+  }
+
+  /** 英雄往一個方向行動。回傳新的狀態；如果什麼都沒動就回傳 null。 */
+  function move(level, state, heroChar, dir) {
+    if (state.won || state.crushed) return null;
+    const hero = state.pieces.find((p) => p.ch === heroChar && p.alive);
+    if (!hero) return null;
+    const [dx, dy] = DIRS[dir];
+    const blocked = (x, y) => isBlocked(level, state.open, x, y);
+    const at = (x, y) => pieceAt(state.pieces, x, y);
+    const nx = hero.x + dx;
+    const ny = hero.y + dy;
+    const target = new Map(); // piece id -> [x, y]
+
+    if (heroChar === '3') {
+      // 法師：和前方直線上第一個物件交換；前方沒有物件就走一步。
+      let x = nx;
+      let y = ny;
+      while (!blocked(x, y) && !at(x, y)) { x += dx; y += dy; }
+      if (!blocked(x, y)) {
+        target.set(hero.id, [x, y]);
+        target.set(at(x, y).id, [hero.x, hero.y]);
+      } else if (!blocked(nx, ny)) {
+        target.set(hero.id, [nx, ny]);
+      }
+    } else {
+      // 戰士：推動前方相連的整排物件。盜賊不能推。
+      let x = nx;
+      let y = ny;
+      const row = [hero];
+      while (!blocked(x, y) && at(x, y)) { row.push(at(x, y)); x += dx; y += dy; }
+      const canGo = !blocked(x, y) && (heroChar === '1' || row.length === 1);
+      if (canGo) {
+        for (const p of row) target.set(p.id, [p.x + dx, p.y + dy]);
+        if (heroChar === '2') {
+          const behind = at(hero.x - dx, hero.y - dy);
+          if (behind) target.set(behind.id, [hero.x, hero.y]);
+        }
+      }
+    }
+    if (!target.size) return null;
+
+    const moved = state.pieces.map((p) => {
+      const to = target.get(p.id);
+      return to ? { ...p, x: to[0], y: to[1] } : p;
+    });
+    // 移動完才更新門；門關上時，格子裡的水晶會碎掉，英雄會被壓住。
+    const open = openDoors(level, moved);
+    const pieces = moved.map((p) => (p.alive && isBlocked(level, open, p.x, p.y) ? { ...p, alive: false } : p));
+    const crushed = pieces.some((p) => isHero(p.ch) && !p.alive);
+    return { pieces, open, crushed, won: isWon(level, pieces) };
+  }
+
+  // ---------- 設計檢查 ----------
+
+  const COLOR_NAMES = { r: '紅', y: '黃', b: '藍', p: '紫' };
+
+  /** 回傳 [{ level: 'error' | 'warning', text }]。error 代表無法試玩。 */
+  function check(level) {
+    const issues = [];
+    const add = (severity, text) => issues.push({ level: severity, text });
+    const state = start(level);
+    const floor = level.floor.join('');
+    const heroes = state.pieces.filter((p) => isHero(p.ch)).length;
+    const goals = floor.split('*').length - 1;
+    if (!heroes) add('error', '還沒有放置英雄。');
+    if (state.pieces.some((p) => isBlocked(level, state.open, p.x, p.y))) {
+      add('error', '有英雄或水晶一開始就卡在關著的門裡。');
+    }
+    if (goals < heroes) add('warning', `有 ${heroes} 位英雄，但只有 ${goals} 個終點，無法通關。`);
+    for (const c of COLORS) {
+      const plate = floor.includes(c);
+      const door = floor.includes(c.toUpperCase());
+      if (door && !plate) add('warning', `${COLOR_NAMES[c]}門沒有對應的壓力板，永遠不會打開。`);
+      if (plate && !door) add('warning', `${COLOR_NAMES[c]}壓力板沒有對應的門。`);
+    }
+    if (state.won) add('warning', '一開始就已經通關了。');
+    return issues;
+  }
+
+  return {
+    GAME, MIN_SIZE, MAX_SIZE, COLORS, COLOR_NAMES, HEROES, DIRS,
+    isHero, isSolid, isPlate, isDoor, widthOf, heightOf,
+    createLevel, place, erase, resize, parseLevel, start, move, check,
+  };
+});

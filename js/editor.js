@@ -1,0 +1,372 @@
+/* 設計介面：畫筆、復原／重做、地圖大小、關卡清單、匯入匯出。 */
+(function (root) {
+  'use strict';
+  const E = root.HaulingEngine;
+  const B = root.HaulingBoard;
+  const $ = (id) => document.getElementById(id);
+  const STORE = 'puzzle-maker/heroes-of-hauling/v1';
+  const HISTORY_LIMIT = 200;
+
+  const TOOLS = [
+    { id: '1', name: '戰士', layer: 'objects' },
+    { id: '2', name: '盜賊', layer: 'objects' },
+    { id: '3', name: '法師', layer: 'objects' },
+    { id: 'c', name: '水晶', layer: 'objects' },
+    { id: '#', name: '牆壁', layer: 'objects' },
+    { id: 'T', name: '樹叢', layer: 'objects' },
+    { id: '*', name: '終點', layer: 'floor' },
+    { id: 'plate', name: '壓力板', layer: 'floor' },
+    { id: 'door', name: '門', layer: 'floor' },
+    { id: 'erase', name: '橡皮擦' },
+  ];
+  const ERASER = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M12 62 54 16l34 30-42 44H30z" fill="#f4a7a0"/><path d="M12 62 33 39l34 30-21 21H30z" fill="#fff" stroke="#8a5a55" stroke-width="4"/></svg>';
+  const SIDES = { top: '上', bottom: '下', left: '左', right: '右' };
+
+  const board = $('edit-board');
+  const store = load();
+  let tool = '#';
+  let color = 'r';
+  let undoStack = [];
+  let redoStack = [];
+  let cursor = null; // 滑鼠或鍵盤所在的格子
+  let stroke = null; // 正在拖曳的一筆 { erase, last, before }
+
+  const level = () => store.levels[store.current];
+
+  // ---------- 儲存 ----------
+
+  function load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE));
+      const levels = saved.levels.map((l) => E.parseLevel(l));
+      if (levels.length) return { levels, current: levels[saved.current] ? saved.current : 0 };
+    } catch { /* 沒有存檔、存檔損壞或瀏覽器不允許儲存：從範例開始 */ }
+    return { levels: root.HaulingSamples.map((l) => E.parseLevel(l)), current: 0 };
+  }
+
+  let saveFailed = false;
+  function save() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify(store));
+      saveFailed = false;
+    } catch {
+      if (!saveFailed) root.App.toast('這個瀏覽器無法自動儲存，離開前請先匯出。');
+      saveFailed = true;
+    }
+  }
+
+  // ---------- 修改關卡 ----------
+
+  const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+  function remember(before) {
+    undoStack.push(before);
+    if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+    redoStack = [];
+  }
+
+  function change(next) {
+    if (same(next, level())) return;
+    remember(level());
+    store.levels[store.current] = next;
+    save();
+    render();
+  }
+
+  function timeTravel(from, to) {
+    if (!from.length || stroke) return;
+    to.push(level());
+    store.levels[store.current] = from.pop();
+    save();
+    render();
+  }
+  const undo = () => timeTravel(undoStack, redoStack);
+  const redo = () => timeTravel(redoStack, undoStack);
+
+  function openLevel(index) {
+    store.current = index;
+    undoStack = [];
+    redoStack = [];
+    cursor = null;
+    save();
+    render();
+  }
+
+  function addLevel(next) {
+    store.levels.push(next);
+    openLevel(store.levels.length - 1);
+  }
+
+  function apply(lv, { x, y }, erase) {
+    if (erase || tool === 'erase') return E.erase(lv, x, y);
+    if (tool === 'plate') return E.place(lv, x, y, 'floor', color);
+    if (tool === 'door') return E.place(lv, x, y, 'floor', color.toUpperCase());
+    return E.place(lv, x, y, TOOLS.find((t) => t.id === tool).layer, tool);
+  }
+
+  // ---------- 畫面 ----------
+
+  function render() {
+    const lv = level();
+    drawBoard();
+    if ($('level-name').value !== lv.name) $('level-name').value = lv.name;
+    $('undo').disabled = !undoStack.length;
+    $('redo').disabled = !redoStack.length;
+    $('delete-level').disabled = store.levels.length < 2;
+    $('size').textContent = `${E.widthOf(lv)} × ${E.heightOf(lv)}`;
+    for (const b of $('resize').querySelectorAll('button')) {
+      b.disabled = E.resize(lv, b.dataset.side, Number(b.dataset.delta)) === lv;
+    }
+    const issues = E.check(lv);
+    $('issues').replaceChildren(...(issues.length ? issues : [{ level: 'ok', text: '沒有發現問題，可以試玩。' }]).map((i) => {
+      const li = document.createElement('li');
+      li.className = i.level;
+      li.textContent = i.text;
+      return li;
+    }));
+    renderLevels();
+  }
+
+  function renderLevels() {
+    $('levels').replaceChildren(...store.levels.map((l, i) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = l.name || '未命名關卡';
+      b.setAttribute('aria-pressed', i === store.current);
+      b.onclick = () => openLevel(i);
+      li.append(b);
+      return li;
+    }));
+  }
+
+  function drawBoard() {
+    B.draw(board, level(), E.start(level()));
+    drawCursor();
+  }
+
+  function drawCursor() {
+    board.querySelector('.overlay').innerHTML = cursor
+      ? `<rect class="cursor" x="${cursor.x * 100 + 4}" y="${cursor.y * 100 + 4}" width="92" height="92" rx="6"/>` : '';
+  }
+
+  function renderTools() {
+    $('palette').innerHTML = TOOLS.map((t, i) => {
+      const ch = t.id === 'plate' ? color : t.id === 'door' ? color.toUpperCase() : t.id;
+      return `<button type="button" data-tool="${t.id}" aria-pressed="${t.id === tool}">${
+        t.layer ? B.icon(t.layer, ch) : ERASER}<span>${t.name}</span><kbd>${(i + 1) % 10}</kbd></button>`;
+    }).join('');
+    $('colors').innerHTML = E.COLORS.map((c) =>
+      `<button type="button" data-color="${c}" aria-pressed="${c === color}" aria-label="${E.COLOR_NAMES[c]}色" title="${E.COLOR_NAMES[c]}色">${B.icon('floor', c)}</button>`).join('');
+  }
+
+  function pickTool(id) { tool = id; renderTools(); }
+
+  function pickColor(c) {
+    color = c;
+    if (tool !== 'plate' && tool !== 'door') tool = 'plate';
+    renderTools();
+  }
+
+  // ---------- 滑鼠與觸控 ----------
+
+  /** 指標移動太快時會跳格，所以把兩點之間的格子補齊。 */
+  function cellsBetween(a, b) {
+    const n = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    return Array.from({ length: n }, (_, i) => ({
+      x: Math.round(a.x + ((b.x - a.x) * (i + 1)) / n),
+      y: Math.round(a.y + ((b.y - a.y) * (i + 1)) / n),
+    }));
+  }
+
+  function paint(cells) {
+    let next = level();
+    for (const c of cells) {
+      const key = `${c.x},${c.y}`;
+      if (stroke.done.has(key)) continue; // 同一筆不重複處理，橡皮擦才不會一次清掉兩層
+      stroke.done.add(key);
+      next = apply(next, c, stroke.erase);
+    }
+    store.levels[store.current] = next;
+    drawBoard();
+  }
+
+  function endStroke() {
+    if (!stroke) return;
+    const { before } = stroke;
+    stroke = null;
+    if (same(before, level())) return;
+    remember(before);
+    save();
+    render();
+  }
+
+  board.addEventListener('pointerdown', (e) => {
+    const cell = B.cellAt(board, level(), e);
+    if (!cell || stroke || (e.button !== 0 && e.button !== 2)) return;
+    board.setPointerCapture(e.pointerId);
+    cursor = cell;
+    stroke = { pointer: e.pointerId, erase: e.button === 2, last: cell, before: level(), done: new Set() };
+    paint([cell]);
+  });
+  board.addEventListener('pointermove', (e) => {
+    if (stroke && e.pointerId !== stroke.pointer) return;
+    const cell = B.cellAt(board, level(), e);
+    if (!cell || (cursor && cell.x === cursor.x && cell.y === cursor.y)) return;
+    cursor = cell;
+    if (!stroke) return drawCursor();
+    const cells = cellsBetween(stroke.last, cell);
+    stroke.last = cell;
+    paint(cells);
+  });
+  for (const type of ['pointerup', 'pointercancel']) {
+    board.addEventListener(type, (e) => { if (stroke && e.pointerId === stroke.pointer) endStroke(); });
+  }
+  board.addEventListener('pointerleave', () => { if (!stroke) { cursor = null; drawCursor(); } });
+  board.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // ---------- 鍵盤 ----------
+
+  function onKey(e) {
+    if (e.ctrlKey || e.metaKey) {
+      if (e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+      if (e.code === 'KeyY') { e.preventDefault(); redo(); }
+      return;
+    }
+    if (e.altKey) return;
+    const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code);
+    if (digit) return pickTool(TOOLS[(Number(digit[1]) + 9) % 10].id);
+    if (e.code === 'KeyC') return pickColor(E.COLORS[(E.COLORS.indexOf(color) + 1) % E.COLORS.length]);
+    if (e.code === 'KeyP') return root.App.setMode('play');
+    if (document.activeElement !== board || stroke) return;
+    const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.code];
+    if (dir) {
+      e.preventDefault();
+      const [dx, dy] = E.DIRS[dir];
+      const clamp = (v, max) => Math.min(Math.max(v, 0), max - 1);
+      cursor = cursor
+        ? { x: clamp(cursor.x + dx, E.widthOf(level())), y: clamp(cursor.y + dy, E.heightOf(level())) }
+        : { x: 0, y: 0 };
+      drawCursor();
+    } else if (cursor && ['Space', 'Delete', 'Backspace'].includes(e.code)) {
+      e.preventDefault();
+      change(apply(level(), cursor, e.code !== 'Space'));
+    }
+  }
+
+  // ---------- 按鈕與對話框 ----------
+
+  $('palette').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) pickTool(b.dataset.tool);
+  });
+  $('colors').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) pickColor(b.dataset.color);
+  });
+  $('undo').onclick = undo;
+  $('redo').onclick = redo;
+  $('clear').onclick = () => {
+    const lv = level();
+    change(E.createLevel(lv.name, E.widthOf(lv), E.heightOf(lv)));
+  };
+  $('level-name').addEventListener('input', (e) => {
+    // 名稱不進復原紀錄，避免每打一個字就佔一步。
+    store.levels[store.current] = { ...level(), name: e.target.value };
+    save();
+    renderLevels();
+  });
+
+  $('resize').innerHTML = Object.entries(SIDES).map(([side, name]) => `<div><span>${name}側</span>
+    <button type="button" data-side="${side}" data-delta="-1" aria-label="${name}側減少一格">−</button>
+    <button type="button" data-side="${side}" data-delta="1" aria-label="${name}側增加一格">+</button></div>`).join('');
+  $('resize').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) change(E.resize(level(), b.dataset.side, Number(b.dataset.delta)));
+  });
+
+  $('new-level').onclick = () => addLevel(E.createLevel(`關卡 ${store.levels.length + 1}`, 8, 7));
+  $('copy-level').onclick = () => addLevel({ ...level(), name: `${level().name}（副本）`.slice(0, 60) });
+  $('delete-level').onclick = () => {
+    openDialog({
+      title: '刪除關卡',
+      text: `要刪除「${level().name || '未命名關卡'}」嗎？刪除後無法復原。`,
+      ok: '刪除',
+      onOk: () => {
+        store.levels.splice(store.current, 1);
+        openLevel(Math.max(0, store.current - 1));
+        $('dialog').close();
+      },
+    });
+  };
+
+  function openDialog({ title, text, data, ok, onOk, file, onFile }) {
+    $('dialog-title').textContent = title;
+    $('dialog-text').textContent = text;
+    $('dialog-data').hidden = data === undefined;
+    $('dialog-data').value = data || '';
+    $('dialog-error').textContent = '';
+    $('dialog-ok').textContent = ok;
+    $('dialog-ok').onclick = onOk;
+    $('dialog-file').hidden = !file;
+    $('dialog-file').textContent = file || '';
+    $('dialog-file').onclick = onFile || null;
+    $('dialog').showModal();
+  }
+
+  const embedded = root.top !== root; // 嵌在別的頁面時，瀏覽器會擋下載
+
+  $('export').onclick = () => {
+    const text = JSON.stringify(level(), null, 2);
+    openDialog({
+      title: '匯出關卡',
+      text: '複製這段資料，之後可以用「匯入」貼回來。',
+      data: text,
+      ok: '複製',
+      onOk: async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          $('dialog').close();
+          root.App.toast('已複製關卡資料。');
+        } catch {
+          $('dialog-data').select();
+          $('dialog-error').textContent = '無法自動複製，請按 Ctrl+C（Mac 是 ⌘C）。';
+        }
+      },
+      file: embedded ? '' : '下載檔案',
+      onFile: () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+        a.download = `${level().name.replace(/[\\/:*?"<>|]/g, '_') || 'level'}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      },
+    });
+  };
+
+  function importText(text) {
+    try {
+      addLevel(E.parseLevel(text));
+      $('dialog').close();
+      root.App.toast('已匯入為新關卡。');
+    } catch (err) {
+      $('dialog-error').textContent = err.message;
+    }
+  }
+  $('import').onclick = () => openDialog({
+    title: '匯入關卡',
+    text: '貼上匯出的關卡資料，或選擇檔案。會新增一個關卡，不會蓋掉現有的。',
+    data: '',
+    ok: '匯入',
+    onOk: () => importText($('dialog-data').value),
+    file: '選擇檔案',
+    onFile: () => $('file').click(),
+  });
+  $('file').onchange = async (e) => {
+    const [file] = e.target.files;
+    if (file) importText(await file.text());
+    e.target.value = '';
+  };
+
+  root.Editor = { level, onKey, render, init() { renderTools(); render(); } };
+})(self);

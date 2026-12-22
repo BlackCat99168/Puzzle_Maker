@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>搬運英雄關卡編輯器</title>
+<meta name="claude:search" content="搬運英雄關卡編輯器：設計並試玩推箱子謎題的網頁工具。在設計介面用畫筆擺放戰士、盜賊、法師、水晶、門、壓力板、牆壁、樹叢與終點，再切到試玩介面操作三位英雄。Sokoban level editor for hero puzzles, with a light drafting view and a dark play view.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-mode="design">
+
+<header>
+  <h1>搬運英雄</h1>
+  <div class="modes" role="group" aria-label="介面">
+    <button id="mode-design" type="button" aria-pressed="true">設計</button>
+    <button id="mode-play" type="button" aria-pressed="false">試玩</button>
+  </div>
+</header>
+
+<main id="design">
+  <section class="tools" aria-label="工具">
+    <div id="palette"></div>
+    <div id="colors" role="group" aria-label="壓力板與門的顏色"></div>
+  </section>
+
+  <section class="stage" aria-label="設計棋盤">
+    <div class="bar">
+      <input id="level-name" type="text" maxlength="60" aria-label="關卡名稱" placeholder="關卡名稱">
+      <button id="undo" type="button">復原</button>
+      <button id="redo" type="button">重做</button>
+      <button id="clear" type="button">清空</button>
+    </div>
+    <div class="frame"><svg id="edit-board" class="board" tabindex="0" role="application" aria-label="設計棋盤，方向鍵移動游標，空白鍵放置"></svg></div>
+    <p class="hint">拖曳可連續放置，右鍵清除。數字鍵 1–9 選工具，0 是橡皮擦，C 換顏色，P 試玩。</p>
+  </section>
+
+  <aside>
+    <section>
+      <h2>檢查</h2>
+      <ul id="issues"></ul>
+    </section>
+    <section>
+      <h2>地圖大小 <output id="size"></output></h2>
+      <div id="resize"></div>
+    </section>
+    <section>
+      <h2>我的關卡</h2>
+      <ul id="levels"></ul>
+      <div class="row">
+        <button id="new-level" type="button">新關卡</button>
+        <button id="copy-level" type="button">複製一份</button>
+        <button id="delete-level" type="button">刪除</button>
+      </div>
+      <div class="row">
+        <button id="export" type="button">匯出</button>
+        <button id="import" type="button">匯入</button>
+      </div>
+      <p class="hint">關卡會自動存在這個瀏覽器。要備份或分享請用匯出。</p>
+    </section>
+  </aside>
+</main>
+
+<main id="play" hidden>
+  <div class="bar">
+    <h2 id="play-name"></h2>
+    <span id="steps" aria-live="polite"></span>
+    <button id="play-undo" type="button">復原一步</button>
+    <button id="restart" type="button">重新開始</button>
+  </div>
+  <div class="frame">
+    <svg id="play-board" class="board" role="img" aria-label="試玩棋盤"></svg>
+    <div id="result" role="status" hidden>
+      <strong></strong>
+      <p></p>
+      <div class="row"></div>
+    </div>
+  </div>
+  <div class="controls">
+    <div id="heroes" role="group" aria-label="選擇英雄"></div>
+    <div id="pad" role="group" aria-label="移動方向">
+      <button data-dir="up" type="button" aria-label="上"><svg viewBox="0 0 24 24"><path d="M12 6l7 10H5z"/></svg></button>
+      <button data-dir="left" type="button" aria-label="左"><svg viewBox="0 0 24 24"><path d="M6 12l10-7v14z"/></svg></button>
+      <button data-dir="down" type="button" aria-label="下"><svg viewBox="0 0 24 24"><path d="M12 18L5 8h14z"/></svg></button>
+      <button data-dir="right" type="button" aria-label="右"><svg viewBox="0 0 24 24"><path d="M18 12L8 19V5z"/></svg></button>
+    </div>
+  </div>
+  <p class="hint">方向鍵或 WASD 移動，1／2／3 或 Tab 換英雄，Z 復原，R 重來，Esc 回到設計。</p>
+</main>
+
+<dialog id="dialog">
+  <form method="dialog">
+    <h2 id="dialog-title"></h2>
+    <p id="dialog-text"></p>
+    <textarea id="dialog-data" rows="9" spellcheck="false" aria-label="關卡資料"></textarea>
+    <p id="dialog-error" role="alert"></p>
+    <div class="row">
+      <button id="dialog-ok" type="button" class="main"></button>
+      <button id="dialog-file" type="button"></button>
+      <button value="cancel">取消</button>
+    </div>
+  </form>
+</dialog>
+<input id="file" type="file" accept=".json,application/json" hidden>
+<div id="toast" role="status" hidden></div>
+
+<script src="js/engine.js"></script>
+<script src="js/samples.js"></script>
+<script src="js/board.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/play.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

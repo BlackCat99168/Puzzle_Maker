@@ -1,0 +1,9 @@
+{
+  "name": "puzzle-maker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "沉星之序風格的謎題關卡編輯器",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

@@ -1,0 +1,140 @@
+/* 設計＝白天的製圖桌；試玩＝夜裡的遺跡。兩個介面刻意用完全不同的底色。 */
+:root {
+  color-scheme: light;
+  --bg: #fff; --ink: #14302f; --soft: #56706e; --panel: #e4f2ee; --line: #b4d3cc;
+  --accent: #0c7a70; --on-accent: #fff; --bad: #b3261e; --warn: #8a5a00;
+  --tile: #f6fbf9; --tile-odd: #ecf5f2; --grid: #bcd8d2;
+}
+body[data-mode="play"] {
+  color-scheme: dark;
+  --bg: #17241f; --ink: #f2f0e2; --soft: #aebdb2; --panel: #24372f; --line: #466054;
+  --accent: #f0d58a; --on-accent: #2b2310; --bad: #ffa292;
+  --tile: #c9bd9c; --tile-odd: #bfb290; --grid: transparent;
+}
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+html { background: #fff; }
+body {
+  margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+  font: 16px/1.5 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; overflow-x: clip;
+}
+h1, h2, p, ul { margin: 0; padding: 0; }
+h1 { font-size: 28px; font-weight: 900; line-height: 1.1; }
+h2 { font-size: 17px; font-weight: 700; }
+ul { list-style: none; }
+.hint { color: var(--soft); font-size: 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+button, input, textarea {
+  font: inherit; color: inherit; background: var(--bg); border: 1.5px solid var(--line); border-radius: 8px;
+}
+button { min-height: 44px; padding: 6px 14px; cursor: pointer; font-weight: 500; touch-action: manipulation; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .4; cursor: default; }
+button[aria-pressed="true"], button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+header {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px;
+  padding: 12px max(2.5vw, 16px); background: var(--panel);
+}
+.modes { display: flex; padding: 4px; gap: 4px; border-radius: 12px; background: var(--bg); }
+.modes button { min-width: 84px; border-color: transparent; font-weight: 700; }
+
+/* ---------- 棋盤 ---------- */
+.frame { position: relative; display: grid; place-items: center; }
+.board {
+  --room: 250px;
+  display: block; aspect-ratio: var(--w) / var(--h); border-radius: 6px; overflow: hidden;
+  width: min(100%, (100vh - var(--room)) * var(--w) / var(--h), var(--w) * 92px);
+  min-width: min(100%, 240px); user-select: none; -webkit-user-select: none;
+}
+.tile { fill: var(--tile); stroke: var(--grid); stroke-width: 2; }
+.tile.odd { fill: var(--tile-odd); }
+#edit-board { touch-action: none; cursor: crosshair; box-shadow: 0 0 0 2px var(--line); }
+#edit-board .cursor { fill: none; stroke: var(--accent); stroke-width: 7; pointer-events: none; }
+#play-board { box-shadow: 0 0 0 10px var(--panel), 0 18px 40px 8px #0008; }
+#play-board .piece { transition: transform .13s ease-out, opacity .2s; cursor: pointer; }
+#play-board .piece.active { filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 5px #fff); }
+.piece.gone { opacity: 0; pointer-events: none; }
+
+/* ---------- 設計 ---------- */
+#design {
+  display: grid; grid-template-columns: 200px minmax(0, 1fr) 270px; gap: 24px;
+  padding: 20px max(2.5vw, 16px); align-items: start;
+}
+.stage, aside, aside section { display: grid; gap: 12px; }
+aside { gap: 24px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#level-name { flex: 1 1 180px; min-height: 44px; padding: 6px 12px; font-weight: 700; }
+#palette { display: grid; gap: 6px; }
+#palette button { display: flex; align-items: center; gap: 10px; padding: 4px 10px; text-align: left; }
+#palette svg { width: 34px; height: 34px; flex: none; }
+#palette kbd { margin-left: auto; font: inherit; font-size: 13px; opacity: .7; }
+#colors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+#colors button { padding: 4px; display: grid; place-items: center; }
+#colors svg { width: 30px; height: 30px; }
+#issues li { padding: 8px 12px; border-radius: 8px; background: var(--panel); font-size: 15px; }
+#issues li + li { margin-top: 6px; }
+#issues .error { color: var(--bad); font-weight: 700; }
+#issues .warning { color: var(--warn); font-weight: 500; }
+#resize { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+#resize div { display: grid; grid-template-columns: 1fr 44px 44px; gap: 4px; align-items: center; }
+#resize button { padding: 0; font-size: 20px; }
+#size { font-weight: 400; color: var(--soft); }
+#levels { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; padding: 3px; }
+#levels button { width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- 試玩 ---------- */
+#play { display: grid; gap: 22px; padding: 20px max(2.5vw, 16px); max-width: 1000px; margin: auto; }
+#play .board { --room: 360px; }
+#play .frame { padding: 10px; }
+#play-name { flex: 1 1 160px; font-size: 22px; overflow-wrap: anywhere; }
+#steps { color: var(--soft); margin-right: 8px; font-variant-numeric: tabular-nums; }
+.controls { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center; justify-content: center; }
+#heroes { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+#heroes button { display: flex; gap: 10px; align-items: center; padding: 8px 16px 8px 8px; text-align: left; line-height: 1.3; }
+#heroes svg { width: 48px; height: 48px; }
+#heroes small { display: block; font-size: 13px; font-weight: 400; }
+#pad { display: grid; grid-template-columns: repeat(3, 48px); gap: 4px; }
+#pad button { padding: 0; min-height: 48px; display: grid; place-items: center; }
+#pad svg { width: 22px; fill: currentColor; }
+#pad [data-dir="up"] { grid-column: 2; }
+#pad [data-dir="left"] { grid-column: 1; }
+#play > .hint { text-align: center; }
+#result {
+  position: absolute; display: grid; gap: 10px; justify-items: center; text-align: center; max-width: 90%;
+  padding: 20px 26px; border-radius: 14px; background: var(--bg); box-shadow: 0 10px 40px #000a;
+}
+#result strong { font-size: 32px; font-weight: 900; line-height: 1.1; }
+#result .row { justify-content: center; }
+
+dialog {
+  width: min(560px, 100vw - 32px); padding: 22px; border: 0; border-radius: 14px;
+  background: var(--bg); color: var(--ink); box-shadow: 0 20px 60px #0006;
+}
+dialog::backdrop { background: #0c1f1d99; }
+dialog form { display: grid; gap: 12px; }
+dialog textarea { width: 100%; padding: 10px; resize: vertical; font: 16px/1.4 ui-monospace, monospace; }
+#dialog-error { color: var(--bad); font-weight: 700; }
+#dialog-error:empty { display: none; }
+#toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100vw - 32px); z-index: 5;
+  padding: 10px 18px; border-radius: 10px; background: var(--ink); color: var(--bg); font-weight: 500;
+}
+
+@media (max-width: 1080px) {
+  #design { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  #palette { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+  #palette button { gap: 6px; padding: 4px 8px; }
+  #palette kbd { display: none; }
+  #colors { grid-template-columns: repeat(4, 56px); }
+  aside { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+}
+@media (max-width: 560px) {
+  #level-name, #play-name { flex-basis: 100%; }
+  #heroes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; gap: 8px; }
+  #heroes button { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 8px 6px; text-align: center; }
+  #steps { margin-right: auto; }
+}
+@media (prefers-reduced-motion: reduce) { #play-board .piece { transition: none; } }

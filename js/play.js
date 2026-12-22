@@ -1,0 +1,126 @@
+/* 試玩介面：只讀取設計好的關卡，不會改到它。 */
+(function (root) {
+  'use strict';
+  const E = root.HaulingEngine;
+  const B = root.HaulingBoard;
+  const $ = (id) => document.getElementById(id);
+  const INFO = {
+    1: ['戰士', '推動前方整排物件'],
+    2: ['盜賊', '拉動身後的物件'],
+    3: ['法師', '和前方第一個物件交換'],
+  };
+  const KEYS = {
+    ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+    KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
+  };
+
+  const board = $('play-board');
+  let level = null;
+  let history = []; // 每一步的狀態，最後一個是現在
+  let active = null;
+
+  const now = () => history[history.length - 1];
+  const heroes = () => now().pieces.filter((p) => E.isHero(p.ch)).map((p) => p.ch).sort();
+
+  function open(next) {
+    level = next;
+    board.replaceChildren();
+    restart();
+    active = heroes()[0];
+    render();
+  }
+
+  function restart() {
+    history = [E.start(level)];
+    render();
+  }
+
+  function undo() {
+    if (history.length < 2) return;
+    history.pop();
+    render();
+  }
+
+  function go(dir) {
+    const next = E.move(level, now(), active, dir);
+    if (!next) return;
+    history.push(next);
+    render();
+  }
+
+  function select(hero) {
+    if (!heroes().includes(hero)) return;
+    active = hero;
+    render();
+  }
+
+  function cycle(step) {
+    const list = heroes();
+    select(list[(list.indexOf(active) + step + list.length) % list.length]);
+  }
+
+  function render() {
+    const state = now();
+    B.draw(board, level, state, { active });
+    $('play-name').textContent = level.name || '未命名關卡';
+    $('steps').textContent = `${history.length - 1} 步`;
+    $('play-undo').disabled = history.length < 2;
+    $('restart').disabled = history.length < 2;
+    $('heroes').innerHTML = heroes().map((h) => `<button type="button" data-hero="${h}" aria-pressed="${h === active}">${
+      B.icon('objects', h)}<span>${INFO[h][0]}<small>${INFO[h][1]}</small></span></button>`).join('');
+    renderResult(state);
+  }
+
+  function renderResult(state) {
+    const box = $('result');
+    box.hidden = !state.won && !state.crushed;
+    if (box.hidden) return;
+    box.querySelector('strong').textContent = state.won ? '通關！' : '英雄被門壓住了';
+    box.querySelector('p').textContent = state.won
+      ? `所有英雄都站上終點，共 ${history.length - 1} 步。` : '壓力板鬆開時，門會關上。復原一步再試試。';
+    const button = (text, action, main) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.className = main ? 'main' : '';
+      b.onclick = action;
+      return b;
+    };
+    const design = button('回到設計', () => root.App.setMode('design'), state.won);
+    box.querySelector('.row').replaceChildren(...(state.won
+      ? [design, button('再玩一次', restart)] : [button('復原一步', undo, true), button('重新開始', restart)]));
+  }
+
+  function onKey(e) {
+    if (e.ctrlKey || e.metaKey) {
+      if (e.code === 'KeyZ') { e.preventDefault(); undo(); }
+      return;
+    }
+    if (e.altKey) return;
+    const digit = /^(?:Digit|Numpad)([123])$/.exec(e.code);
+    if (KEYS[e.code]) { e.preventDefault(); go(KEYS[e.code]); }
+    else if (digit) select(digit[1]);
+    else if (e.code === 'Tab') { e.preventDefault(); cycle(e.shiftKey ? -1 : 1); }
+    else if (e.code === 'KeyZ') undo();
+    else if (e.code === 'KeyR' && !e.repeat) restart();
+    else if (e.code === 'Escape') root.App.setMode('design');
+  }
+
+  $('play-undo').onclick = undo;
+  $('restart').onclick = restart;
+  $('heroes').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) select(b.dataset.hero);
+  });
+  $('pad').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) go(b.dataset.dir);
+  });
+  board.addEventListener('click', (e) => {
+    const cell = B.cellAt(board, level, e);
+    const piece = cell && now().pieces.find((p) => p.alive && p.x === cell.x && p.y === cell.y);
+    if (piece) select(piece.ch);
+  });
+
+  root.Play = { open, onKey };
+})(self);
