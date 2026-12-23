@@ -504,11 +504,23 @@ test('鏡子落水後沉在水裡，水還在，也不再有任何作用', () =>
   const { rows, state } = play(lv, ['1', 'right']);
   assert.deepEqual([rows[0], state.filled, sunk(state), state.lost], ['.1.c', [], ['e2,0'], false]);
   assert.equal(E.isWater(lv, state.filled, 2, 0), true);
-  assert.equal(E.move(lv, state, '1', 'right'), null); // 英雄不能自己走上去
   assert.deepEqual(E.reflections(lv, state), []);
   // 法師的魔法直接越過去
   const over = play(level(['1e.c', '.3..'], ['..~.', '....']), ['1', 'right'], ['1', 'left'], ['3', 'up'], ['3', 'right']);
   assert.equal(over.rows[0], '1c.3');
+});
+test('英雄可以自己走上沉著的鏡子，鏡子碎掉、英雄淹死；一般的水仍然走不進去', () => {
+  for (const hero of '123456') {
+    const lv = level([`${hero}...`], ['.~~.']);
+    const s = E.start(lv);
+    assert.equal(E.move(lv, s, hero, 'right'), null, hero);
+    s.pieces.push({ id: 9, ch: 'e', form: 'e', x: 1, y: 0, alive: false, death: 'water', sunk: true });
+    const next = E.move(lv, s, hero, 'right');
+    assert.equal(next.lost, true, hero);
+    assert.equal(next.pieces[0].death, 'water', hero);
+    assert.equal(next.pieces[1].sunk, false, hero);
+    assert.deepEqual(next.filled, [], hero);
+  }
 });
 test('有東西落在沉著的鏡子上：鏡子碎掉，落下的東西照落水處理', () => {
   const push = (ch) => play(level([`1${ch}e.`], ['...~']), ['1', 'right'], ['1', 'right']).state;

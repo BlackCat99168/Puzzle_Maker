@@ -164,7 +164,8 @@
    * state = { pieces, open, filled, attacks, lost, won }
    *   pieces  會移動或變化的東西 { id, ch, form, x, y, alive, death }，id 不變，方便畫面做動畫
    *           分身的 ch 相同、id 不同；合併時只留下一個
-   *           sunk 為 true 是沉在水裡的鏡子：alive 是 false，沒有任何作用，只留下圖示
+   *           sunk 為 true 是沉在水裡的鏡子：alive 是 false，不影響水面上的一切，form 保留朝向。
+   *           規則上它只反射同樣在水裡的東西；目前沒有東西會留在水裡，所以 reflections 不處理
    *           ch 是原本的身分，form 是現在的樣子；德魯伊會讓兩者不同，規則一律看 form
    *           death 是死因：'fire'、'goblin'、'door' 或 'water'
    *   open    各顏色的門與怪物門（m）是否開著
@@ -245,6 +246,10 @@
   /** 還沒被填平的水。火焰和法師的魔法可以越過水面。 */
   const isWater = (level, filled, x, y) => level.floor[y]?.[x] === '~' && !filled.includes(`${x},${y}`);
 
+  /** 英雄不會自己走進水裡，但走得上沉著的鏡子：鏡子會碎掉，英雄會淹死。 */
+  const refusesWater = (level, state, x, y) => isWater(level, state.filled, x, y) &&
+    !state.pieces.some((p) => p.sunk && p.x === x && p.y === y);
+
   /** 牆壁、樹叢、關著的門與地圖外面都會擋住移動和法師的視線。at 是 locate 的查詢函式。 */
   function isBlocked(level, open, at, x, y) {
     if (y < 0 || x < 0 || y >= heightOf(level) || x >= widthOf(level)) return true;
@@ -307,7 +312,7 @@
     const fenced = (x, y) => hasFence(level, edgeOf(level, x, y, dx, dy)); // 從 (x, y) 往前的邊
     const nx = hero.x + dx;
     const ny = hero.y + dy;
-    const wet = isWater(level, state.filled, nx, ny); // 英雄不能自己走進水裡
+    const wet = refusesWater(level, state, nx, ny);
     const target = new Map();
 
     if (hero.form === '3') {
@@ -359,7 +364,7 @@
     const [dx, dy] = DIRS[dir];
     const at = locate(level, state.pieces);
     const blocked = (x, y) => isBlocked(level, state.open, at, x, y);
-    let leaders = bards.filter((p) => !isWater(level, state.filled, p.x + dx, p.y + dy));
+    let leaders = bards.filter((p) => !refusesWater(level, state, p.x + dx, p.y + dy));
     for (;;) {
       const target = new Map();
       const inField = state.pieces.filter((p) => p.alive && p.form !== 'T' && (p.form !== '5' || leaders.includes(p)) &&
