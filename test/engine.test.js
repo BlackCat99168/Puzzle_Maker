@@ -233,6 +233,12 @@ test('德魯伊把英雄、怪物、樹叢變成水晶，再撞一次恢復', ()
   assert.equal(play(level(['6g']), ['6', 'right']).state.lost, false);
   assert.equal(play(level(['6g']), ['6', 'right'], ['6', 'right']).state.lost, true); // 恢復後馬上攻擊
 });
+test('德魯伊不能把鏡子變成水晶，也推不動鏡子', () => {
+  for (const mirror of Object.keys(E.MIRRORS)) {
+    const lv = level([`6${mirror}.`]);
+    assert.equal(E.move(lv, E.start(lv), '6', 'right'), null, mirror);
+  }
+});
 test('德魯伊撞普通水晶會變成樹叢；隔著鐵柵欄撞不到，也不能推', () => {
   assert.equal(after('6c.', '6', 'right'), '6T.');
   assert.equal(play(level(['6c.']), ['6', 'right'], ['6', 'right']).rows[0], '6c.');
@@ -511,7 +517,6 @@ test('鏡子可以推、拉、交換、帶著走', () => {
   assert.equal(after('1q.', '1', 'right'), '.1q');
   assert.equal(after('q2.', '2', 'right'), '.q2');
   assert.equal(after('5q.', '5', 'right'), '.5q');
-  assert.equal(after('6q.', '6', 'right'), '6c.');
 });
 test('鏡子落水後沉在水裡，水還在，也不再有任何作用', () => {
   const sunk = (s) => s.pieces.filter((p) => p.sunk).map((p) => `${p.ch}${p.x},${p.y}`);

@@ -336,7 +336,9 @@
       }
     } else if (hero.form === '6' && !fenced(hero.x, hero.y) && at(nx, ny) && !isShut(level, state.open, nx, ny)) {
       // 德魯伊：撞到東西時自己不動，把它變成水晶，再撞一次恢復原狀。普通水晶則會變成樹叢。
-      return { target, bumped: at(nx, ny) };
+      // 鏡子不是活物，不會變，只會擋路。
+      const found = at(nx, ny);
+      return { target, bumped: isMirror(found.form) ? null : found };
     } else {
       // 戰士：推動前方相連的整排物件。其他英雄不能推。任何一個要跨過鐵柵欄，整排就不動。
       let x = nx;
