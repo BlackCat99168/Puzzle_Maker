@@ -523,12 +523,28 @@
 
   /** 從頭重播通關紀錄，回傳最後的狀態；紀錄格式不對或有走不動的一步就回傳 null。 */
   function replay(level, moves) {
-    if (typeof moves !== 'string' || moves.length > MAX_MOVES * 2 || !/^(?:[1-6][udlr]|0i)*$/.test(moves)) return null;
+    if (!isRecord(moves)) return null;
     let state = start(level);
-    for (let i = 0; state && i < moves.length; i += 2) {
-      state = moves[i] === '0' ? interact(level, state) : move(level, state, moves[i], MOVE_DIRS[moves[i + 1]]);
-    }
+    for (let i = 0; state && i < moves.length; i += 2) state = step(level, state, moves, i);
     return state;
+  }
+
+  const isRecord = (moves) => typeof moves === 'string' && moves.length <= MAX_MOVES * 2 && /^(?:[1-6][udlr]|0i)*$/.test(moves);
+  const step = (level, state, moves, i) => (moves[i] === '0' ? interact(level, state) : move(level, state, moves[i], MOVE_DIRS[moves[i + 1]]));
+
+  /** 通關紀錄能不能當作證明：可以就回傳 null，不行就說明卡在哪一步。 */
+  function checkProof(level, moves) {
+    if (!isRecord(moves)) return `通關步驟的格式不對：每一步是兩個字，例如 1u，最多 ${MAX_MOVES} 步。`;
+    let state = start(level);
+    if (state.won) return '這個關卡一開始就已經通關了。';
+    for (let i = 0; i < moves.length; i += 2) {
+      const at = `第 ${i / 2 + 1} 步（${moves.slice(i, i + 2)}）`;
+      if (state.won) return `通關驗證失敗：${at}之前就已經通關了，請刪掉多餘的步驟。`;
+      state = step(level, state, moves, i);
+      if (!state) return `通關驗證失敗：${at}走不動。`;
+      if (state.lost) return `通關驗證失敗：${at}之後有英雄死亡。`;
+    }
+    return state.won ? null : '通關驗證失敗：走完所有步驟還沒有通關。';
   }
 
   // ---------- 設計檢查 ----------
@@ -567,6 +583,6 @@
   return {
     GAME, MIN_SIZE, MAX_SIZE, MAX_MOVES, FIELD, COLORS, COLOR_NAMES, HEROES, HERO_NAMES, DRAGONS, MIRRORS, DIRS, INTERACT,
     isHero, isMonster, isMirror, isSolid, isPlate, isDoor, widthOf, heightOf,
-    createLevel, place, erase, setFence, edgeOf, hasFence, resize, parseLevel, start, isWater, findAttacks, move, reflections, interact, encodeMove, replay, check,
+    createLevel, place, erase, setFence, edgeOf, hasFence, resize, parseLevel, start, isWater, findAttacks, move, reflections, interact, encodeMove, replay, checkProof, check,
   };
 });

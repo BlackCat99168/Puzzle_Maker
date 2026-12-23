@@ -9,7 +9,15 @@
   const OFFLINE = '線上功能要在網站版才能使用。可以先匯出關卡，再到網站上匯入。';
 
   const author = loadAuthor();
-  let mine = false; // 只看我發布的
+  const CATEGORIES = { main: '主線', community: '社群題庫', ai: 'AI 題庫' };
+  const TABS = { ...CATEGORIES, mine: '我發布的' };
+  const EMPTY = {
+    main: '主線還沒有關卡。',
+    community: '還沒有人發布關卡，來當第一個吧。',
+    ai: 'AI 題庫還沒有關卡。按「AI 出題說明」看看怎麼讓 AI 出題。',
+    mine: '你還沒有發布關卡。在設計介面按「發布到線上」，通關一次就能上傳。',
+  };
+  let tab = 'community';
   let next = null; // 下一頁的位置
   let request = 0; // 只採用最後一次載入的結果
 
@@ -75,7 +83,7 @@
     const name = document.createElement('strong');
     name.textContent = item.level.name;
     const info = document.createElement('span');
-    info.textContent = `${item.author}・${new Date(item.createdAt).toLocaleDateString('zh-TW')}`;
+    info.textContent = `${tab === 'mine' ? `${CATEGORIES[item.category]}・` : ''}${item.author}・${new Date(item.createdAt).toLocaleDateString('zh-TW')}`;
     open.append(map, name, info);
     li.append(open);
     if (item.mine) {
@@ -94,16 +102,15 @@
     $('online-more').hidden = true;
     $('online-retry').hidden = true;
     $('online-status').textContent = '載入中…';
-    for (const [id, on] of [['online-all', !mine], ['online-mine', mine]]) $(id).setAttribute('aria-pressed', on);
+    for (const b of $('online-tabs').children) b.setAttribute('aria-pressed', b.dataset.tab === tab);
     try {
-      const query = new URLSearchParams({ ...(mine && { mine: 1 }), ...(more && { before: next }) });
+      const query = new URLSearchParams({ ...(tab === 'mine' ? { mine: 1 } : { category: tab }), ...(more && { cursor: next }) });
       const data = await api('GET', `?${query}`);
       if (ticket !== request) return;
       list.append(...data.levels.map((l) => card(clean(l))));
       next = data.next;
       $('online-more').hidden = next === null;
-      $('online-status').textContent = list.children.length ? ''
-        : mine ? '你還沒有發布關卡。在設計介面按「發布」，通關一次就能上傳。' : '還沒有人發布關卡，來當第一個吧。';
+      $('online-status').textContent = list.children.length ? '' : EMPTY[tab];
     } catch (err) {
       if (ticket !== request) return;
       $('online-status').textContent = err.message;
@@ -170,33 +177,51 @@
     $('publish-title').textContent = level.onlineId ? '更新線上關卡' : '發布關卡';
     $('publish-ok').textContent = level.onlineId ? '更新' : '發布';
     $('publish-name').value = level.name;
-    $('publish-author').value = author.name;
+    $('publish-author').value = level.maker || author.name;
+    $('publish-main').checked = level.category === 'main';
+    $('publish-ai').checked = level.category === 'ai';
+    $('publish-key').value = '';
+    showKey();
     $('publish-error').textContent = '';
     $('publish').showModal();
     $(level.name ? 'publish-author' : 'publish-name').focus();
   }
 
+  /** 題庫只能選一個；都沒勾就是社群題庫。主線要密碼。 */
+  const picked = () => ($('publish-main').checked ? 'main' : $('publish-ai').checked ? 'ai' : 'community');
+  function showKey() {
+    $('publish-key-row').hidden = picked() !== 'main';
+    $('publish-key').required = picked() === 'main';
+  }
+  for (const [id, other] of [['publish-main', 'publish-ai'], ['publish-ai', 'publish-main']]) {
+    $(id).onchange = () => {
+      if ($(id).checked) $(other).checked = false;
+      showKey();
+    };
+  }
+
   async function send(e) {
     e.preventDefault();
     const { moves } = entry;
-    const { onlineId, ...level } = entry.level;
+    const { onlineId, category: _c, proof: _p, maker, ...level } = entry.level;
+    const category = picked();
     level.name = $('publish-name').value.trim();
     const name = $('publish-author').value.trim();
-    const body = { level, author: name, moves };
+    const body = { level, author: name, moves, category, ...(category === 'main' && { mainKey: $('publish-key').value }) };
     $('publish-ok').disabled = true;
     $('publish-error').textContent = '';
     try {
-      author.name = name;
+      if (name !== maker) author.name = name; // 匯入檔案附的作者名字不是使用者的暱稱
       saveAuthor(); // 先存金鑰再送出，才不會發布成功卻認不出作者
       const create = () => api('POST', '', body);
       const { id } = await (onlineId
         ? api('PUT', `/${onlineId}`, body).catch((err) => { if (err.status === 404) return create(); throw err; }) // 線上版已刪除
         : create());
-      root.Editor.published(id, level.name);
+      root.Editor.published(id, level.name, category);
       $('publish').close();
-      mine = false;
+      tab = category;
       root.App.setMode('online');
-      root.App.toast(onlineId === id ? '線上關卡已更新。' : '發布成功，其他玩家可以玩到了。');
+      root.App.toast(onlineId === id ? '線上關卡已更新。' : `已發布到「${CATEGORIES[category]}」，其他玩家可以玩到了。`);
     } catch (err) {
       $('publish-error').textContent = err.message;
     } finally {
@@ -206,8 +231,11 @@
 
   $('publish-form').addEventListener('submit', send);
   $('publish-cancel').onclick = () => $('publish').close();
-  $('online-all').onclick = () => { mine = false; load(); };
-  $('online-mine').onclick = () => { mine = true; load(); };
+  $('online-tabs').append(...Object.entries(TABS).map(([id, name]) => {
+    const b = button(name, () => { tab = id; load(); });
+    b.dataset.tab = id;
+    return b;
+  }));
   $('online-more').onclick = () => load(true);
   $('online-retry').onclick = () => load();
 
