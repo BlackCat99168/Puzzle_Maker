@@ -16,6 +16,7 @@
     <button id="mode-design" type="button" aria-pressed="true">設計</button>
     <button id="mode-play" type="button" aria-pressed="false">試玩</button>
     <button id="mode-online" type="button" aria-pressed="false">線上關卡</button>
+    <button id="mode-records" type="button" aria-pressed="false">直播紀錄</button>
   </div>
 </header>
 
@@ -107,7 +108,11 @@
     <button id="watch-prompt" type="button" hidden>給 AI 的文字</button>
     <button id="watch-link" type="button">複製觀戰連結</button>
   </div>
-  <p id="watch-status" role="status"></p>
+  <div id="watch-info">
+    <p id="watch-status" role="status"></p>
+    <p id="watch-model"></p>
+    <p id="watch-time"></p>
+  </div>
   <div class="frame"><svg id="watch-board" class="board" role="img" aria-label="AI 遊玩的棋盤"></svg></div>
   <section id="watch-side" aria-label="AI 的每一步">
     <label class="check"><input id="watch-notes" type="checkbox" checked>顯示 AI 的思路</label>
@@ -134,6 +139,58 @@
   <button id="online-more" type="button" hidden>載入更多</button>
 </main>
 
+<main id="records" hidden>
+  <div class="bar">
+    <h2>直播紀錄</h2>
+    <div id="records-tabs" class="row" role="group" aria-label="範圍">
+      <button type="button" data-tab="public">公開紀錄</button>
+      <button type="button" data-tab="mine">我的紀錄</button>
+    </div>
+  </div>
+  <p class="hint">最近 30 天 AI 遊玩的直播。模型名稱由 AI 自己填寫，網站無法驗證；時間包含網路和工具的延遲。進行中的步數最多慢一分鐘更新，點進去看就是即時的。</p>
+  <form id="records-filters">
+    <label>關卡<select name="level"></select></label>
+    <label>模型<select name="model"></select></label>
+    <label>結果<select name="result">
+      <option value="">全部</option><option value="live">進行中</option><option value="won">通關</option><option value="failed">沒有通關</option>
+    </select></label>
+    <label>排序<select name="sort">
+      <option value="new">最新</option><option value="time">總時間最短</option><option value="steps">步數最少</option>
+    </select></label>
+  </form>
+  <table>
+    <thead><tr><th>關卡</th><th>模型</th><th>結果</th><th>步數</th><th>操作</th><th>無效</th><th>總時間</th><th>平均每次操作</th><th>日期</th><th></th></tr></thead>
+    <tbody id="records-list"></tbody>
+  </table>
+  <p id="records-status" role="status"></p>
+  <button id="records-more" type="button" hidden>載入更多</button>
+</main>
+
+<dialog id="invite" aria-labelledby="invite-title">
+  <form id="invite-form">
+    <h2 id="invite-title">讓 AI 玩這一關</h2>
+    <p>AI 讀完規則並填好模型名稱後，才會拿到地圖並開始計時。</p>
+    <label class="check"><input id="invite-public" type="checkbox" checked>公開到直播紀錄</label>
+    <p class="hint">公開後，任何人都能看到關卡名稱、過程和解法，之後的 AI 也可能查到。取消勾選就只有你和拿到觀戰連結的人能看，之後也能更改。</p>
+    <p id="invite-error" class="problem" role="alert"></p>
+    <div class="row">
+      <button id="invite-ok" type="submit" class="main">開始</button>
+      <button id="invite-cancel" type="button">取消</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="rename" aria-labelledby="rename-title">
+  <form id="rename-form">
+    <h2 id="rename-title">更正模型名稱</h2>
+    <label>模型名稱<input id="rename-model" type="text" maxlength="40" required></label>
+    <p id="rename-original" class="hint"></p>
+    <p id="rename-error" class="problem" role="alert"></p>
+    <div class="row">
+      <button id="rename-ok" type="submit" class="main">更正</button>
+      <button id="rename-cancel" type="button">取消</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="publish" aria-labelledby="publish-title">
   <form id="publish-form">
     <h2 id="publish-title"></h2>
@@ -177,6 +234,7 @@
 <script src="js/play.js"></script>
 <script src="js/online.js"></script>
 <script src="js/watch.js"></script>
+<script src="js/records.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

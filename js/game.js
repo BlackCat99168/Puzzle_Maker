@@ -12,6 +12,7 @@
 
   const UNDO = 'undo';
   const RESTART = 'restart';
+  const IDLE = 30 * 60 * 1000; // 這麼久沒有操作，就當作中途停止
   const DIRS = Object.fromEntries(Object.keys(E.DIRS).map((dir) => [dir[0], dir]));
   const MONSTERS = { g: '哥布林', '^': '火龍', v: '火龍', '<': '火龍', '>': '火龍' };
   const DEATHS = { fire: '被火龍燒死', goblin: '被哥布林擊殺', water: '掉進水裡', door: '被門壓住' };
@@ -72,5 +73,5 @@
     };
   }
 
-  return { UNDO, RESTART, create, now, act, deaths, describe, nameOf };
+  return { UNDO, RESTART, IDLE, create, now, act, deaths, describe, nameOf };
 });

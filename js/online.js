@@ -19,7 +19,7 @@
   };
   let tab = 'community';
   let next = null; // 下一頁的位置
-  let request = 0; // 只採用最後一次載入的結果
+  let loads = 0; // 只採用最後一次載入的結果
 
   // ---------- 作者身分 ----------
 
@@ -42,19 +42,22 @@
 
   // ---------- 連線 ----------
 
-  async function api(method, path, body) {
+  const api = (method, path, body) => request('/api/levels' + path, method, body);
+
+  /** 呼叫後端，並附上作者金鑰；失敗就丟出可以直接顯示的錯誤。 */
+  async function request(url, method = 'GET', body = undefined) {
     if (!available) throw new Error(OFFLINE);
     let res;
     let data;
     try {
-      res = await fetch(`/api/levels${path}`, {
+      res = await fetch(url, {
         method,
         headers: { 'X-Author-Key': author.key, ...(body && { 'Content-Type': 'application/json' }) },
         body: body && JSON.stringify(body),
       });
       data = await res.json();
     } catch {
-      throw new Error('連不到線上關卡，請檢查網路後再試一次。');
+      throw new Error('連不到伺服器，請檢查網路後再試一次。');
     }
     if (!res.ok) throw Object.assign(new Error(data.error || '伺服器發生問題，請稍後再試。'), { status: res.status });
     return data;
@@ -96,7 +99,7 @@
   }
 
   async function load(more = false) {
-    const ticket = ++request;
+    const ticket = ++loads;
     const list = $('online-levels');
     if (!more) list.replaceChildren();
     $('online-more').hidden = true;
@@ -106,13 +109,13 @@
     try {
       const query = new URLSearchParams({ ...(tab === 'mine' ? { mine: 1 } : { category: tab }), ...(more && { cursor: next }) });
       const data = await api('GET', `?${query}`);
-      if (ticket !== request) return;
+      if (ticket !== loads) return;
       list.append(...data.levels.map((l) => card(clean(l))));
       next = data.next;
       $('online-more').hidden = next === null;
       $('online-status').textContent = list.children.length ? '' : EMPTY[tab];
     } catch (err) {
-      if (ticket !== request) return;
+      if (ticket !== loads) return;
       $('online-status').textContent = err.message;
       $('online-more').hidden = !more;
       $('online-retry').hidden = more || !available;
@@ -239,5 +242,5 @@
   $('online-more').onclick = () => load(true);
   $('online-retry').onclick = () => load();
 
-  root.Online = { available, OFFLINE, load, openLink, copyLink, publish };
+  root.Online = { available, OFFLINE, request, saveAuthor, load, openLink, copyLink, publish };
 })(self);

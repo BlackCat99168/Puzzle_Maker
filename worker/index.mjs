@@ -12,7 +12,7 @@
  * category 是 community（預設）、ai 或 main；放進主線要附上和 MAIN_KEY 相同的 mainKey。
  */
 import E from '../js/engine.js';
-import { Refusal, answer, cleanText, json, readBody, sha256 } from './http.mjs';
+import { Refusal, answer, authorKey, cleanText, json, readBody, sha256 } from './http.mjs';
 import { Room, routeRooms } from './rooms.mjs';
 
 export { Room };
@@ -21,13 +21,6 @@ const PAGE = 24;
 const MAX_AUTHOR = 20;
 const DAILY_LIMIT = 500; // 全站每天最多發布幾關，避免有人用程式灌滿資料庫
 const CATEGORIES = ['main', 'community', 'ai'];
-
-async function authorKey(request, required) {
-  const key = request.headers.get('X-Author-Key') || '';
-  if (/^[\w-]{32,64}$/.test(key)) return sha256(key);
-  if (required) throw new Refusal(401, '缺少作者金鑰，請重新整理頁面再試。');
-  return null;
-}
 
 /** 檢查投稿並重播通關紀錄，回傳可以存進資料庫的欄位。 */
 async function verify({ level: data, author: rawAuthor, moves }) {
