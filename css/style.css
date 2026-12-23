@@ -70,6 +70,7 @@ header {
 .guides .blocked .cross { stroke: #d3221a; stroke-width: 13; }
 .flash { animation: fade .7s ease-in forwards; }
 @keyframes fade { 40% { opacity: 1; } to { opacity: 0; } }
+.piece.sunk { opacity: .5; pointer-events: none; }
 .piece.gone { opacity: 0; pointer-events: none; }
 
 /* ---------- 設計 ---------- */

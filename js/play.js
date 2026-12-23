@@ -118,7 +118,7 @@
     const victim = state.pieces.find((p) => E.isHero(p.ch) && !p.alive);
     box.querySelector('strong').textContent = state.won ? '通關！' : `${E.HERO_NAMES[victim.ch]}${DEATHS[victim.death][0]}`;
     box.querySelector('p').textContent = state.won
-      ? `所有英雄都站上終點，共 ${steps().length} 步。` : `${DEATHS[victim.death][1]}回到上一步再試試。`;
+      ? `所有終點都站上英雄，共 ${steps().length} 步。` : `${DEATHS[victim.death][1]}回到上一步再試試。`;
     const button = (text, action, main) => {
       const b = document.createElement('button');
       b.type = 'button';

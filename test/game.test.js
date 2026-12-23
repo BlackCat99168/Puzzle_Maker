@@ -50,3 +50,14 @@ test('說明變成水晶的東西原本是什麼，以及哪些門開著', () =>
   assert.deepEqual(view.crystals, [{ x: 1, y: 0, was: 'g' }]);
   assert.deepEqual(view.openDoors, ['M']);
 });
+
+test('盤面會列出沉在水裡的鏡子，那一格仍然是水', () => {
+  const lv = E.parseLevel({ game: E.GAME, version: 1, name: 't', objects: ['1ce.'], floor: ['...~'] });
+  const game = G.create(lv);
+  assert.equal(G.act(game, '1r'), null);
+  let view = G.describe(game);
+  assert.deepEqual([view.floor, view.objects, view.sunkenMirrors], [['...~'], ['.1c.'], [{ x: 3, y: 0, was: 'e' }]]);
+  assert.equal(G.act(game, '1r'), null);
+  view = G.describe(game);
+  assert.deepEqual([view.floor, view.sunkenMirrors], [['....'], []]);
+});

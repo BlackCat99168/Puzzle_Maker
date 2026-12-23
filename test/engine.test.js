@@ -492,13 +492,42 @@ test('不同的東西不能落在同一格，水晶化的英雄要同一位才�
   s.pieces.find((p) => p.ch === '2').form = 'c';
   assert.equal(E.interact(lv, s), null);
 });
-test('鏡子可以推、拉、交換、帶著走，掉進水裡變成地面', () => {
+test('鏡子可以推、拉、交換、帶著走', () => {
   assert.equal(after('1q.', '1', 'right'), '.1q');
   assert.equal(after('q2.', '2', 'right'), '.q2');
   assert.equal(after('5q.', '5', 'right'), '.5q');
   assert.equal(after('6q.', '6', 'right'), '6c.');
-  const { rows, state } = play(level(['1e..'], ['..~.']), ['1', 'right']);
-  assert.deepEqual([rows, state.filled], [['.1..'], ['2,0']]);
+});
+test('鏡子落水後沉在水裡，水還在，也不再有任何作用', () => {
+  const sunk = (s) => s.pieces.filter((p) => p.sunk).map((p) => `${p.ch}${p.x},${p.y}`);
+  const lv = level(['1e.c', '....', '....'], ['..~.', '....', '....']);
+  const { rows, state } = play(lv, ['1', 'right']);
+  assert.deepEqual([rows[0], state.filled, sunk(state), state.lost], ['.1.c', [], ['e2,0'], false]);
+  assert.equal(E.isWater(lv, state.filled, 2, 0), true);
+  assert.equal(E.move(lv, state, '1', 'right'), null); // 英雄不能自己走上去
+  assert.deepEqual(E.reflections(lv, state), []);
+  // 法師的魔法直接越過去
+  const over = play(level(['1e.c', '.3..'], ['..~.', '....']), ['1', 'right'], ['1', 'left'], ['3', 'up'], ['3', 'right']);
+  assert.equal(over.rows[0], '1c.3');
+});
+test('有東西落在沉著的鏡子上：鏡子碎掉，落下的東西照落水處理', () => {
+  const push = (ch) => play(level([`1${ch}e.`], ['...~']), ['1', 'right'], ['1', 'right']).state;
+  const left = (s) => s.pieces.filter((p) => p.sunk).map((p) => p.ch).join('');
+  const crystal = push('c');
+  assert.deepEqual([left(crystal), crystal.filled], ['', ['3,0']]);
+  const dragon = push('v');
+  assert.deepEqual([left(dragon), dragon.filled, dragon.pieces.find((p) => p.ch === 'v').death], ['', [], 'water']);
+  const hero = push('2');
+  assert.deepEqual([left(hero), hero.lost], ['', true]);
+  assert.deepEqual([left(push('q')), push('q').filled], ['q', []]); // 換成後來的鏡子沉著
+});
+test('每個終點都要站著英雄才算通關', () => {
+  assert.equal(play(level(['1..'], ['.**']), ['1', 'right']).state.won, false);
+  assert.equal(play(level(['12..'], ['.**.']), ['2', 'right']).state.won, true);
+  assert.equal(play(level(['12...'], ['.**.*']), ['2', 'right']).state.won, false);
+  assert.equal(play(level(['1c.'], ['.**']), ['1', 'right']).state.won, false); // 水晶站著不算
+  assert.match(E.check(level(['1..'], ['.**']))[0].text, /無法站滿/);
+  assert.deepEqual(E.check(level(['1.e'], ['**.'])), []); // 有鏡子就可能複製
 });
 test('法師的魔法在鏡面轉彎；碰到背面就和鏡子交換', () => {
   assert.deepEqual(play(level(['c..', '...', 'e.3']), ['3', 'left']).rows, ['3..', '...', 'e.c']);
