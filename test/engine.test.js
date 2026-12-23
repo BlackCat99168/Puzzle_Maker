@@ -516,10 +516,14 @@ test('火焰在鏡面轉彎，背面會擋住，繞一圈會燒到自己', () =>
   assert.equal(dead(['....', 'gq.<', '....', '1...']), '');
   assert.equal(dead(['x<z', '...', 'e.q', '1..']), '<');
 });
-test('火龍反射後，面向沿著光線轉彎', () => {
+test('火龍反射後，面向跟著行進方向一起轉彎', () => {
   assert.deepEqual(mirrored(['...', '...', 'e.<']), ['^..', '...', 'e..']); // 面向鏡子，出來就背向鏡子
   assert.deepEqual(mirrored(['...', '...', 'e.>']), ['v..', '...', 'e..']);
-  assert.deepEqual(mirrored(['...', '...', 'e.v']), ['>..', '...', 'e..']);
+  assert.deepEqual(mirrored(['...', '...', 'e.v']), ['<..', '...', 'e..']);
+  assert.deepEqual(mirrored(['x.<', '...', '...']), ['x..', '...', 'v..']);
+  assert.deepEqual(mirrored(['x.v', '...', '...']), ['x..', '...', '>..']); // 原作截圖的擺法
+  assert.deepEqual(mirrored(['x..', '...', '>..']), ['x.v', '...', '...']); // 再按一次就還原
+  assert.deepEqual(mirrored(['....v', '.....', '.....', '.....', '.....', '.....', 'e...q'])[4], '^....'); // 連續轉兩個彎
   assert.deepEqual(mirrored(['...', '...', '<.q']), ['..v', '...', '..q']);
 });
 test('互動算一步：反射後怪物攻擊、落水、更新門', () => {

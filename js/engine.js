@@ -229,6 +229,13 @@
     return MIRRORS[mirror].includes(dirOf(-dx, -dy)) ? turn(mirror, dir) : null;
   }
 
+  /** 行進方向從 from 轉成 to 時，東西整個跟著轉 90 度，回傳 facing 轉過之後的方向。 */
+  function rotate(facing, from, to) {
+    const [x, y] = DIRS[facing];
+    const side = DIRS[from][0] * DIRS[to][1] - DIRS[from][1] * DIRS[to][0]; // 1 是順時針，-1 是逆時針
+    return dirOf(-y * side, x * side);
+  }
+
   /** 還沒被填平的水。火焰和法師的魔法可以越過水面。 */
   const isWater = (level, filled, x, y) => level.floor[y]?.[x] === '~' && !filled.includes(`${x},${y}`);
 
@@ -442,16 +449,17 @@
         if (!seen || isMirror(seen.form)) continue;
 
         let { ch, form } = seen;
-        const face = (by) => { // 照過一面鏡子，火龍的面向就跟著翻轉
-          const flip = (c) => (c in DRAGONS ? Object.keys(DRAGONS).find((d) => DRAGONS[d] === turn(by, DRAGONS[c])) : c);
-          ch = flip(ch);
-          form = flip(form);
+        let heading = dirOf(-ax, -ay);
+        const steer = (next) => { // 每轉一個彎，火龍的面向也跟著轉
+          const spin = (c) => (c in DRAGONS ? Object.keys(DRAGONS).find((d) => DRAGONS[d] === rotate(DRAGONS[c], heading, next)) : c);
+          ch = spin(ch);
+          form = spin(form);
+          heading = next;
         };
-        let heading = turn(mirror.form, dirOf(-ax, -ay));
         let { x, y } = mirror;
         const path = [[seen.x, seen.y], [x, y]];
         let blocked = false;
-        face(mirror.form);
+        steer(turn(mirror.form, heading));
         for (let left = length; left > 0 && !blocked; left--) {
           x += DIRS[heading][0];
           y += DIRS[heading][1];
@@ -461,9 +469,8 @@
             const next = bounce(other.form, heading);
             if (!next || left === 1) blocked = true;
             else {
-              heading = next;
               path.push([x, y]);
-              face(other.form);
+              steer(next);
             }
           }
         }
