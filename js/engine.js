@@ -164,6 +164,7 @@
    * state = { pieces, open, filled, attacks, lost, won }
    *   pieces  會移動或變化的東西 { id, ch, form, x, y, alive, death }，id 不變，方便畫面做動畫
    *           分身的 ch 相同、id 不同；合併時只留下一個
+   *           sunk 為 true 是沉在水裡的鏡子：alive 是 false，沒有任何作用，只留下圖示
    *           ch 是原本的身分，form 是現在的樣子；德魯伊會讓兩者不同，規則一律看 form
    *           death 是死因：'fire'、'goblin'、'door' 或 'water'
    *   open    各顏色的門與怪物門（m）是否開著
@@ -204,11 +205,14 @@
     return open;
   }
 
-  /** 每位英雄和每個分身都要站在終點上；變成水晶的英雄要先恢復原狀才算數。 */
+  /** 每個終點都要站著英雄，每位英雄和每個分身也都要站在終點上；變成水晶的英雄要先恢復原狀才算數。 */
   function isWon(level, pieces) {
     const heroes = pieces.filter((p) => isHero(p.ch));
-    return heroes.length > 0 && heroes.every((p) => p.alive && p.form === p.ch && level.floor[p.y][p.x] === '*');
+    return heroes.length > 0 && heroes.every((p) => p.alive && p.form === p.ch && level.floor[p.y][p.x] === '*') &&
+      heroes.length === countGoals(level); // 一格只站得下一位，所以數量相同就是全部站滿
   }
+
+  const countGoals = (level) => level.floor.reduce((sum, row) => sum + row.split('*').length - 1, 0);
 
   function isShut(level, open, x, y) {
     const floor = level.floor[y][x];
@@ -409,13 +413,17 @@
     const death = new Map(attacks.flatMap((a) => a.hits.map((id) => [id, a.kind])));
     const fought = !death.size ? moved
       : moved.map((p) => (death.has(p.id) ? { ...p, alive: false, death: death.get(p.id) } : p));
-    // 2. 在水面上的都會沉下去：水晶和鏡子把水填成地面，英雄和怪物淹死，水還在。
+    // 2. 在水面上的都會沉下去：水晶把水填成地面；英雄和怪物淹死，鏡子沉在水裡，水都還在。
+    //    落在沉著的鏡子上時，那面鏡子會碎掉。
     let { filled } = state;
     const sinks = (p) => p.alive && isWater(level, state.filled, p.x, p.y);
-    const settled = !fought.some(sinks) ? fought : fought.map((p) => {
+    const splashes = new Set(fought.filter(sinks).map((p) => `${p.x},${p.y}`));
+    const settled = !splashes.size ? fought : fought.map((p) => {
+      const cell = `${p.x},${p.y}`;
+      if (p.sunk && splashes.has(cell)) return { ...p, sunk: false };
       if (!sinks(p)) return p;
-      if (p.form === 'c' || isMirror(p.form)) filled = [...filled, `${p.x},${p.y}`];
-      return { ...p, alive: false, death: 'water' };
+      if (p.form === 'c') filled = [...filled, cell];
+      return { ...p, alive: false, death: 'water', ...(isMirror(p.form) && { sunk: true }) };
     });
     // 3. 再更新門；門關上時，格子裡的東西都會被壓壞。
     const doors = openDoors(level, settled, settled === moved ? movedAt : undefined);
@@ -559,12 +567,15 @@
     const state = start(level);
     const floor = level.floor.join('');
     const heroes = state.pieces.filter((p) => isHero(p.ch)).length;
-    const goals = floor.split('*').length - 1;
+    const goals = countGoals(level);
     if (!heroes) add('error', '還沒有放置英雄。');
     if (state.pieces.some((p) => isShut(level, state.open, p.x, p.y))) {
       add('error', '有英雄、怪物、水晶或鏡子一開始就卡在關著的門裡。');
     }
     if (goals < heroes) add('warning', `有 ${heroes} 位英雄，但只有 ${goals} 個終點，無法通關。`);
+    if (heroes && goals > heroes && !state.pieces.some((p) => isMirror(p.ch))) { // 有鏡子就可能複製出更多英雄
+      add('warning', `有 ${goals} 個終點，但只有 ${heroes} 位英雄，無法站滿，不能通關。`);
+    }
     for (const c of COLORS) {
       const plate = floor.includes(c);
       const door = floor.includes(c.toUpperCase());

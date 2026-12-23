@@ -276,7 +276,7 @@
         node.innerHTML = pieceArt(p);
         layer.append(node);
       }
-      node.setAttribute('class', `piece${p.form === options.active ? ' active' : ''}${p.alive ? '' : ' gone'}`);
+      node.setAttribute('class', `piece${p.form === options.active ? ' active' : ''}${p.alive ? '' : p.sunk ? ' sunk' : ' gone'}`);
       node.style.transform = `translate(${p.x * 100}px, ${p.y * 100}px)`;
     }
     for (const node of old.values()) node.remove();
