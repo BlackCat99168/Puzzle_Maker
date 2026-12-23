@@ -92,7 +92,7 @@
     if (item.mine) {
       const row = document.createElement('div');
       row.className = 'row';
-      row.append(button('修改', () => edit(item)), button('刪除', () => remove(item)));
+      row.append(button('修改', () => edit(item)), button('重新命名', () => rename(item, li)), button('刪除', () => remove(item)));
       li.append(row);
     }
     return li;
@@ -146,6 +146,37 @@
     root.App.setMode('design');
     root.App.toast('修改後按「發布」，再通關一次就會更新線上版本。');
   }
+
+  // ---------- 重新命名 ----------
+
+  let renaming = null; // { item, li }
+
+  function rename(item, li) {
+    renaming = { item, li };
+    $('level-rename-name').value = item.level.name;
+    $('level-rename-error').textContent = '';
+    $('level-rename').showModal();
+    $('level-rename-name').select();
+  }
+
+  $('level-rename-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { item, li } = renaming;
+    $('level-rename-ok').disabled = true;
+    $('level-rename-error').textContent = '';
+    try {
+      const { name } = await api('PATCH', `/${item.id}`, { name: $('level-rename-name').value });
+      root.Editor.renamed(item.id, item.level.name, name);
+      li.replaceWith(card({ ...item, level: { ...item.level, name } })); // 只換這一張，不用重新載入整個列表
+      $('level-rename').close();
+      root.App.toast('已重新命名。');
+    } catch (err) {
+      $('level-rename-error').textContent = err.message;
+    } finally {
+      $('level-rename-ok').disabled = false;
+    }
+  });
+  $('level-rename-cancel').onclick = () => $('level-rename').close();
 
   function remove(item) {
     root.Editor.openDialog({

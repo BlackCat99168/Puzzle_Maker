@@ -5,6 +5,7 @@
  *   GET    /api/levels/:id
  *   POST   /api/levels                 發布 { level, author, moves, category, mainKey }
  *   PUT    /api/levels/:id             更新自己的關卡，一樣要附通關紀錄
+ *   PATCH  /api/levels/:id             只改自己關卡的名稱 { name }，地圖沒變，不用再附通關紀錄
  *   DELETE /api/levels/:id
  *
  * 沒有帳號：瀏覽器自己產生一把金鑰放在 X-Author-Key，資料庫只存它的雜湊。
@@ -19,8 +20,15 @@ export { Room };
 
 const PAGE = 24;
 const MAX_AUTHOR = 20;
+const MAX_NAME = 60;
 const DAILY_LIMIT = 500; // 全站每天最多發布幾關，避免有人用程式灌滿資料庫
 const CATEGORIES = ['main', 'community', 'ai'];
+
+function levelName(value) {
+  const name = cleanText(value, MAX_NAME);
+  if (!name) throw new Refusal(400, '請填寫關卡名稱。');
+  return name;
+}
 
 /** 檢查投稿並重播通關紀錄，回傳可以存進資料庫的欄位。 */
 async function verify({ level: data, author: rawAuthor, moves }) {
@@ -30,9 +38,8 @@ async function verify({ level: data, author: rawAuthor, moves }) {
   } catch (err) {
     throw new Refusal(400, err.message);
   }
-  const name = cleanText(data.name, 60);
+  const name = levelName(data.name);
   const author = cleanText(rawAuthor, MAX_AUTHOR);
-  if (!name) throw new Refusal(400, '請填寫關卡名稱。');
   if (!author) throw new Refusal(400, '請填寫暱稱。');
   const error = E.check(level).find((i) => i.level === 'error');
   if (error) throw new Refusal(422, error.text);
@@ -122,7 +129,7 @@ async function route(request, env) {
     if (!row) throw new Refusal(404, '找不到這個關卡，可能已經被刪除了。');
     return json(present(row, await authorKey(request, false)));
   }
-  if (!['POST all', 'PUT one', 'DELETE one'].includes(action)) throw new Refusal(405, '不支援這個操作。');
+  if (!['POST all', 'PUT one', 'PATCH one', 'DELETE one'].includes(action)) throw new Refusal(405, '不支援這個操作。');
 
   const { success } = await env.WRITE_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
   if (!success) throw new Refusal(429, '操作太頻繁了，請過一分鐘再試。');
@@ -135,6 +142,12 @@ async function route(request, env) {
   }
 
   const body = await readBody(request);
+  if (action === 'PATCH one') {
+    const name = levelName(body.name);
+    await findMine(env, id, key);
+    await env.DB.prepare('UPDATE levels SET name = ?, updated_at = ? WHERE id = ? AND author_key = ?').bind(name, Date.now(), id, key).run();
+    return json({ id, name });
+  }
   const entry = await verify(body);
   const now = Date.now();
   if (action === 'PUT one') {
