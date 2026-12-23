@@ -108,6 +108,21 @@ test('只有作者能更新和刪除，更新也要重新驗證', async () => {
   assert.equal((await call('PUT', `/${id}`, walk(4))).status, 404);
 });
 
+test('作者可以只改名稱，不用重新通關', async () => {
+  const { id } = await call('POST', '', walk(3));
+  const before = await call('GET', `/${id}`);
+  assert.equal((await call('PATCH', `/${id}`, { name: '別人改的' }, OTHER)).status, 403);
+  assert.equal((await call('PATCH', `/${id}`, { name: '沒有金鑰' }, null)).status, 401);
+  for (const name of ['', ' \u200b ', 5, undefined]) assert.equal((await call('PATCH', `/${id}`, { name })).status, 400);
+  assert.equal((await call('PATCH', '/nope', { name: '新名字' })).status, 404);
+  // 除了名稱，其他欄位送了也不會改
+  const res = await call('PATCH', `/${id}`, { name: '  新\n名字 ', author: '別人', category: 'main', level: walk(4).level });
+  assert.equal(res.status, 200);
+  assert.equal(res.name, '新 名字');
+  const after = await call('GET', `/${id}`);
+  assert.deepEqual(after, { ...before, updatedAt: after.updatedAt, level: { ...before.level, name: '新 名字' } });
+});
+
 test('擋掉一模一樣的關卡和太頻繁的寫入', async () => {
   await call('POST', '', walk(3));
   assert.equal((await call('POST', '', walk(3, '換個名字'), OTHER)).status, 409);

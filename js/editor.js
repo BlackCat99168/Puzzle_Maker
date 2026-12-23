@@ -457,6 +457,15 @@
     save();
   }
 
+  /** 線上關卡改名後，原稿也跟著改，之後更新才不會又變回舊名稱。原稿已經另外取名的就不動。 */
+  function renamed(id, from, to) {
+    const apply = (l) => (l.onlineId === id && l.name === from ? { ...l, name: to } : l);
+    store.levels = store.levels.map(apply);
+    undoStack = undoStack.map(apply);
+    redoStack = redoStack.map(apply);
+    save();
+  }
+
   /** 修改自己的線上關卡：這個瀏覽器還有原稿就開原稿，沒有才從線上複製一份。 */
   function openOnline(item) {
     const index = store.levels.findIndex((l) => l.onlineId === item.id);
@@ -540,5 +549,5 @@
     e.target.value = '';
   };
 
-  root.Editor = { level, onKey, render, openDialog, published, unlink, openOnline, init() { renderTools(); render(); } };
+  root.Editor = { level, onKey, render, openDialog, published, unlink, renamed, openOnline, init() { renderTools(); render(); } };
 })(self);

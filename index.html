@@ -191,6 +191,17 @@
     </div>
   </form>
 </dialog>
+<dialog id="level-rename" aria-labelledby="level-rename-title">
+  <form id="level-rename-form">
+    <h2 id="level-rename-title">重新命名關卡</h2>
+    <label>關卡名稱<input id="level-rename-name" type="text" maxlength="60" required></label>
+    <p id="level-rename-error" class="problem" role="alert"></p>
+    <div class="row">
+      <button id="level-rename-ok" type="submit" class="main">儲存</button>
+      <button id="level-rename-cancel" type="button">取消</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="publish" aria-labelledby="publish-title">
   <form id="publish-form">
     <h2 id="publish-title"></h2>
