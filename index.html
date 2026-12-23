@@ -63,7 +63,7 @@
         <button id="export" type="button">匯出</button>
         <button id="import" type="button">匯入</button>
       </div>
-      <p class="hint">關卡會自動存在這個瀏覽器。要備份或分享請用匯出。</p>
+      <p class="hint">關卡會自動存在這個瀏覽器。要備份或分享請用匯出。AI 出的「地圖＋步驟」也用匯入，見 <a href="ai.txt" target="_blank">AI 出題說明</a>。</p>
     </section>
   </aside>
 </main>
@@ -103,10 +103,9 @@
 <main id="online" hidden>
   <div class="bar">
     <h2>線上關卡</h2>
-    <button id="online-all" type="button" aria-pressed="true">全部</button>
-    <button id="online-mine" type="button" aria-pressed="false">我發布的</button>
+    <div id="online-tabs" class="row" role="group" aria-label="題庫"></div>
   </div>
-  <p class="hint">每一關都由作者實際通關過，並經過系統驗證。</p>
+  <p class="hint">每一關都附有通關步驟，並經過系統驗證。想讓 AI 出題，請把 <a href="ai.txt" target="_blank">AI 出題說明</a>交給它。</p>
   <ul id="online-levels"></ul>
   <p id="online-status" role="status"></p>
   <button id="online-retry" type="button" hidden>再試一次</button>
@@ -118,6 +117,12 @@
     <h2 id="publish-title"></h2>
     <label>關卡名稱<input id="publish-name" type="text" maxlength="60" required></label>
     <label>暱稱<input id="publish-author" type="text" maxlength="20" required autocomplete="nickname"></label>
+    <fieldset>
+      <legend>預設放進社群題庫，要放到其他題庫請勾選</legend>
+      <label class="check"><input id="publish-ai" type="checkbox">AI 題庫（由 AI 出題）</label>
+      <label class="check"><input id="publish-main" type="checkbox">主線</label>
+      <label id="publish-key-row" hidden>主線密碼<input id="publish-key" type="password" autocomplete="off"></label>
+    </fieldset>
     <p class="hint">關卡名稱和暱稱會公開。只有這個瀏覽器能修改或刪除你發布的關卡，清除瀏覽資料後就無法再修改。</p>
     <p id="publish-error" class="problem" role="alert"></p>
     <div class="row">

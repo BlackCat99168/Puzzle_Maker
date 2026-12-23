@@ -8,7 +8,7 @@
 
 - **設計**：用畫筆擺放物件，右側會即時檢查關卡問題。
 - **試玩**：操作英雄測試關卡，不會改到設計內容。
-- **線上關卡**：玩其他人發布的關卡，或發布自己的。需要部署成網站才能用，見下方「線上版」。
+- **線上關卡**：玩其他人發布的關卡，或發布自己的。分成主線、社群題庫和 AI 題庫。需要部署成網站才能用，見下方「線上版」。
 
 ## 規則
 
@@ -45,7 +45,15 @@
 
 1. 作者在設計介面按「發布到線上」，自己通關一次。
 2. 瀏覽器把關卡和每一步操作送到後端。
-3. 後端用同一份 `js/engine.js` 從頭重播，真的通關才寫進資料庫。更新關卡也要重新通關。
+3. 後端用同一份 `js/engine.js` 從頭重播，真的通關才寫進資料庫。更新關卡也要重新驗證。
+
+發布時預設放進社群題庫；要放進 AI 題庫或主線，請在發布視窗勾選，主線還要輸入密碼。全站每天最多發布 500 關（`worker/index.mjs` 的 `DAILY_LIMIT`）。
+
+### 讓 AI 出題
+
+把網站上的 `ai.txt` 交給 AI，它會產生「地圖＋通關步驟」的 JSON。在設計介面按「匯入」貼上，驗證通過就能直接發布；能連網的 AI 也可以自己呼叫 API。只有地圖的 JSON 一樣可以匯入。
+
+`node js/solver.js level.json` 可以找出最短解，輸出就是能匯入的格式。
 
 沒有帳號系統。瀏覽器會自己產生一把作者金鑰，資料庫只存它的雜湊；清除瀏覽資料或換裝置後，就不能再修改之前發布的關卡。
 
@@ -71,7 +79,17 @@ npm run deploy
 
 第一次部署會自動建立名為 `puzzle-maker` 的 D1 資料庫和資料表，之後更新也是執行 `npm run deploy`。如果改用 Cloudflare 的 Workers Builds 從 GitHub 自動部署，要換上有 D1 編輯權限的 API token，因為預設的 token 沒有這個權限。
 
+資料表有變動的更新，要先執行 `npx wrangler d1 migrations apply DB --remote` 再執行 `npm run deploy`，網站才不會短暫出錯。
+
 ### 管理
+
+設定或更換主線密碼（會要求輸入，不會存在專案裡；沒有設定時，誰都不能上傳到主線）：
+
+```
+npx wrangler secret put MAIN_KEY
+```
+
+在本機測試主線，可以在專案根目錄建立 `.dev.vars`，寫一行 `MAIN_KEY=測試用密碼`。
 
 刪除不適當的關卡（編號在分享連結的 `#level=` 後面）：
 
@@ -86,6 +104,8 @@ npx wrangler d1 execute DB --remote --command "DELETE FROM levels WHERE id = '�
 - `js/engine.js`：規則與關卡格式，沒有畫面相依
 - `js/board.js`：棋盤與圖案（SVG）
 - `js/editor.js`、`js/play.js`、`js/online.js`、`js/app.js`：設計、試玩、線上關卡、切換
+- `js/solver.js`：求解工具，只在 Node 執行
+- `ai.txt`：給 AI 看的出題說明；改規則時要一起更新
 - `worker/index.mjs`：線上關卡的 API 與通關驗證
 - `migrations/`：D1 資料表
 - `js/samples.js`：範例關卡

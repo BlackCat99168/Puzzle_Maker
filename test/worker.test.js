@@ -15,6 +15,7 @@ const walk = (n, name) => ({ level: level(`1${'.'.repeat(n)}`, `${'.'.repeat(n)}
 let proxy;
 let worker;
 let blocked = false;
+let mainKey;
 
 test.before(async () => {
   const { getPlatformProxy } = await import('wrangler');
@@ -24,15 +25,17 @@ test.before(async () => {
 test.after(() => proxy.dispose());
 test.beforeEach(async () => {
   blocked = false;
-  const sql = fs.readFileSync(path.join(__dirname, '../migrations/0001_levels.sql'), 'utf8').replace(/--.*$/gm, '');
-  await proxy.env.DB.prepare('DROP TABLE IF EXISTS levels').run();
+  mainKey = 'secret';
+  const dir = path.join(__dirname, '../migrations');
+  const sql = fs.readdirSync(dir).sort().map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n').replace(/--.*$/gm, '');
+  for (const table of ['levels', 'daily']) await proxy.env.DB.prepare(`DROP TABLE IF EXISTS ${table}`).run();
   for (const s of sql.split(';').filter((x) => x.trim())) await proxy.env.DB.prepare(s).run();
 });
 
 async function call(method, url, body, key = KEY) {
   const res = await worker.fetch(new Request(`https://x/api/levels${url}`, {
     method, headers: key ? { 'X-Author-Key': key } : {}, body: typeof body === 'object' ? JSON.stringify(body) : body,
-  }), { DB: proxy.env.DB, WRITE_LIMIT: { limit: async () => ({ success: !blocked }) } });
+  }), { DB: proxy.env.DB, MAIN_KEY: mainKey, WRITE_LIMIT: { limit: async () => ({ success: !blocked }) } });
   return { status: res.status, ...(await res.json()) };
 }
 
@@ -124,9 +127,53 @@ test('分頁與「我發布的」', async () => {
   const first = await call('GET', '');
   assert.equal(first.levels.length, 24);
   assert.equal(first.levels[0].level.name, '第25關');
-  const second = await call('GET', `?before=${first.next}`);
+  const second = await call('GET', `?cursor=${first.next}`);
   assert.deepEqual(second.levels.map((l) => l.level.name), ['第1關', '第0關']);
   assert.equal(second.next, null);
   assert.deepEqual((await call('GET', '?mine=1', undefined, OTHER)).levels.map((l) => l.level.name), ['第5關']);
   assert.deepEqual((await call('GET', '?mine=1', undefined, null)).levels, []);
+});
+
+test('預設放進社群題庫，AI 題庫只要指定，主線要密碼', async () => {
+  const ids = async (query) => (await call('GET', query)).levels.map((l) => l.id);
+  const plain = await call('POST', '', walk(3));
+  const ai = await call('POST', '', { ...walk(4), category: 'ai' });
+  const main = { ...walk(5), category: 'main' };
+  for (const key of [undefined, '', 'wrong', 5, null]) assert.equal((await call('POST', '', { ...main, mainKey: key })).status, 403);
+  const first = await call('POST', '', { ...main, mainKey: 'secret' });
+  const second = await call('POST', '', { ...walk(6), category: 'main', mainKey: 'secret' });
+  assert.equal(second.status, 201);
+  assert.deepEqual(await ids('?category=community'), [plain.id]);
+  assert.deepEqual(await ids('?category=ai'), [ai.id]);
+  assert.deepEqual(await ids('?category=main'), [first.id, second.id], '主線照發布順序');
+  assert.equal((await ids('?mine=1')).length, 4);
+  assert.equal((await call('GET', `/${ai.id}`)).category, 'ai');
+  assert.equal((await call('POST', '', { ...walk(7), category: 'x' })).status, 400);
+  assert.equal((await call('GET', '?category=x')).status, 400);
+  mainKey = undefined;
+  assert.equal((await call('POST', '', { ...walk(7), category: 'main' })).status, 403, '沒有設定密碼時不開放');
+});
+
+test('更新時沒指定題庫就留在原處，換進主線也要密碼', async () => {
+  const { id } = await call('POST', '', { ...walk(3), category: 'ai' });
+  await call('PUT', `/${id}`, walk(4));
+  assert.equal((await call('GET', `/${id}`)).category, 'ai');
+  assert.equal((await call('PUT', `/${id}`, { ...walk(4), category: 'main' })).status, 403);
+  assert.equal((await call('PUT', `/${id}`, { ...walk(4), category: 'main', mainKey: 'secret' })).status, 200);
+  assert.equal((await call('PUT', `/${id}`, walk(5))).status, 403, '改主線的內容也要密碼');
+  assert.equal((await call('PUT', `/${id}`, { ...walk(5), category: 'community' })).status, 200);
+});
+
+test('全站每天的發布數量有上限，失敗的不算', async () => {
+  const count = () => proxy.env.DB.prepare('SELECT published FROM daily').first('published');
+  await call('POST', '', walk(3));
+  assert.equal((await call('POST', '', walk(3))).status, 409);
+  assert.equal((await call('POST', '', { ...walk(4), moves: '1r' })).status, 422);
+  assert.equal(await count(), 1);
+  await proxy.env.DB.prepare('UPDATE daily SET published = 499').run();
+  const { id } = await call('POST', '', walk(4));
+  assert.equal(await count(), 500);
+  assert.equal((await call('POST', '', walk(5))).status, 429);
+  assert.equal((await call('GET', '')).levels.length, 2);
+  assert.equal((await call('PUT', `/${id}`, walk(6))).status, 200, '更新不受影響');
 });

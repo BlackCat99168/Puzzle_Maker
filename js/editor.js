@@ -48,9 +48,16 @@
 
   const level = () => store.levels[store.current];
 
-  /** onlineId 是這個關卡在線上的編號，只存在這個瀏覽器，不屬於關卡格式。 */
-  function withLink({ onlineId: _, ...lv }, id) {
-    return typeof id === 'string' ? { ...lv, onlineId: id } : lv;
+  /**
+   * 只存在這個瀏覽器、不屬於關卡格式的資料：
+   * onlineId 是線上的編號，category 是所在的題庫，proof 是匯入時附的通關步驟，maker 是匯入時附的作者。
+   */
+  function plain({ onlineId: _, category: _c, proof: _p, maker: _m, ...lv }) {
+    return lv;
+  }
+  function withExtras(lv, extras) {
+    const texts = ['onlineId', 'category', 'proof', 'maker'].filter((k) => typeof extras[k] === 'string');
+    return { ...plain(lv), ...Object.fromEntries(texts.map((k) => [k, extras[k]])) };
   }
 
   // ---------- 儲存 ----------
@@ -58,7 +65,7 @@
   function load() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORE));
-      const levels = saved.levels.map((l) => withLink(E.parseLevel(l), l.onlineId));
+      const levels = saved.levels.map((l) => withExtras(E.parseLevel(l), l));
       if (levels.length) return { levels, current: levels[saved.current] ? saved.current : 0 };
     } catch { /* 沒有存檔、存檔損壞或瀏覽器不允許儲存：從範例開始 */ }
     return { levels: root.HaulingSamples.map((l) => E.parseLevel(l)), current: 0 };
@@ -369,7 +376,7 @@
   $('redo').onclick = redo;
   $('clear').onclick = () => {
     const lv = level();
-    change(withLink(E.createLevel(lv.name, E.widthOf(lv), E.heightOf(lv)), lv.onlineId));
+    change(withExtras(E.createLevel(lv.name, E.widthOf(lv), E.heightOf(lv)), lv));
   };
   $('level-name').addEventListener('input', (e) => {
     // 名稱不進復原紀錄，避免每打一個字就佔一步。
@@ -387,7 +394,7 @@
   });
 
   $('new-level').onclick = () => addLevel(E.createLevel(`關卡 ${store.levels.length + 1}`, 8, 7));
-  $('copy-level').onclick = () => addLevel(withLink({ ...level(), name: `${level().name}（副本）`.slice(0, 60) }));
+  $('copy-level').onclick = () => addLevel({ ...plain(level()), name: `${level().name}（副本）`.slice(0, 60) });
   $('delete-level').onclick = () => {
     openDialog({
       title: '刪除關卡',
@@ -419,20 +426,31 @@
 
   $('publish-level').onclick = () => {
     if (!root.Online.available) return root.App.toast(root.Online.OFFLINE);
+    const { proof } = level();
+    if (proof && publishProof()) return;
     root.App.setMode('play');
-    if (!$('play').hidden) root.App.toast('自己通關一次，就能發布這個關卡。');
+    if (!$('play').hidden) root.App.toast(proof ? '地圖改過，原本的證明過不了關了。自己通關一次就能發布。' : '自己通關一次，就能發布這個關卡。');
   };
 
+  /** 用匯入時附的證明發布。地圖可能改過，所以每次都重新驗證；過不了就回傳 false。 */
+  function publishProof() {
+    const { proof, ...lv } = level();
+    if (E.check(lv).some((i) => i.level === 'error') || E.checkProof(lv, proof)) return false;
+    root.Online.publish(lv, proof);
+    return true;
+  }
+
   /** 剛發布的就是目前的關卡。復原紀錄也要記住編號，復原之後才還是同一個線上關卡。 */
-  function published(id, name) {
-    store.levels[store.current] = { ...withLink(level(), id), name };
-    undoStack = undoStack.map((l) => withLink(l, id));
-    redoStack = redoStack.map((l) => withLink(l, id));
+  function published(id, name, category) {
+    const link = (l) => ({ ...l, onlineId: id, category });
+    store.levels[store.current] = { ...link(level()), name };
+    undoStack = undoStack.map(link);
+    redoStack = redoStack.map(link);
     save();
   }
 
   function unlink(id) {
-    const drop = (l) => (l.onlineId === id ? withLink(l) : l);
+    const drop = (l) => (l.onlineId === id ? withExtras(l, { ...l, onlineId: null }) : l);
     store.levels = store.levels.map(drop);
     undoStack = undoStack.map(drop);
     redoStack = redoStack.map(drop);
@@ -443,13 +461,13 @@
   function openOnline(item) {
     const index = store.levels.findIndex((l) => l.onlineId === item.id);
     if (index >= 0) openLevel(index);
-    else addLevel(withLink(item.level, item.id));
+    else addLevel(withExtras(item.level, { onlineId: item.id, category: item.category }));
   }
 
   const embedded = root.top !== root; // 嵌在別的頁面時，瀏覽器會擋下載
 
   $('export').onclick = () => {
-    const text = JSON.stringify(withLink(level()), null, 2);
+    const text = JSON.stringify(plain(level()), null, 2);
     openDialog({
       title: '匯出關卡',
       text: '複製這段資料，之後可以用「匯入」貼回來。',
@@ -476,18 +494,40 @@
     });
   };
 
+  /** 內容可以是單純的地圖，或附有證明的 { level, moves, author, category }。證明過不了就丟出錯誤。 */
+  function readImport(text) {
+    let data;
+    try {
+      data = JSON.parse(text.replace(/^\s*```\w*\s*|\s*```\s*$/g, '')); // AI 的回答常常包在程式碼區塊裡
+    } catch {
+      throw new Error('這不是有效的 JSON。');
+    }
+    if (!data?.level) {
+      if (data?.moves !== undefined) throw new Error('有附證明時，地圖要放在 level 裡面：{ "level": 地圖, "moves": "步驟" }。');
+      return { level: E.parseLevel(data) };
+    }
+    const next = E.parseLevel(data.level);
+    if (data.moves === undefined) return { level: next };
+    const problem = E.check(next).find((i) => i.level === 'error')?.text || E.checkProof(next, data.moves);
+    if (problem) throw new Error(`${problem}（只想匯入地圖的話，請刪掉 moves。）`);
+    return { level: next, moves: data.moves, author: data.author, category: data.category === 'ai' ? 'ai' : undefined };
+  }
+
   function importText(text) {
     try {
-      addLevel(E.parseLevel(text));
+      const { level: next, moves, author, category } = readImport(text);
+      addLevel(withExtras(next, { proof: moves, maker: author, category }));
       $('dialog').close();
-      root.App.toast('已匯入為新關卡。');
+      if (moves === undefined) return root.App.toast('已匯入為新關卡。');
+      root.App.toast(`證明通過，共 ${moves.length / 2} 步，已匯入為新關卡。`);
+      if (root.Online.available) publishProof();
     } catch (err) {
       $('dialog-error').textContent = err.message;
     }
   }
   $('import').onclick = () => openDialog({
     title: '匯入關卡',
-    text: '貼上匯出的關卡資料，或選擇檔案。會新增一個關卡，不會蓋掉現有的。',
+    text: '貼上關卡資料，或選擇檔案。只有地圖會新增一個關卡；如果附有通關步驟（例如 AI 出的題目），驗證通過就能直接發布。',
     data: '',
     ok: '匯入',
     onOk: () => importText($('dialog-data').value),

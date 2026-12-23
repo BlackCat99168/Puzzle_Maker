@@ -1,20 +1,23 @@
 /*
  * 線上關卡的後端（Cloudflare Workers + D1）。
  *
- *   GET    /api/levels?before=&mine=1  已驗證的關卡，新的在前
+ *   GET    /api/levels?category=&mine=1&cursor=  已驗證的關卡；主線照發布順序，其他新的在前
  *   GET    /api/levels/:id
- *   POST   /api/levels                 發布 { level, author, moves }
+ *   POST   /api/levels                 發布 { level, author, moves, category, mainKey }
  *   PUT    /api/levels/:id             更新自己的關卡，一樣要附通關紀錄
  *   DELETE /api/levels/:id
  *
  * 沒有帳號：瀏覽器自己產生一把金鑰放在 X-Author-Key，資料庫只存它的雜湊。
  * 前端回報的「通關」一律不信，這裡會用同一套規則從頭重播。
+ * category 是 community（預設）、ai 或 main；放進主線要附上和 MAIN_KEY 相同的 mainKey。
  */
 import E from '../js/engine.js';
 
 const PAGE = 24;
 const MAX_BODY = 32 * 1024;
 const MAX_AUTHOR = 20;
+const DAILY_LIMIT = 500; // 全站每天最多發布幾關，避免有人用程式灌滿資料庫
+const CATEGORIES = ['main', 'community', 'ai'];
 
 class Refusal extends Error {
   constructor(status, message) {
@@ -66,18 +69,30 @@ async function verify({ level: data, author: rawAuthor, moves }) {
   if (!author) throw new Refusal(400, '請填寫暱稱。');
   const error = E.check(level).find((i) => i.level === 'error');
   if (error) throw new Refusal(422, error.text);
-  if (E.start(level).won) throw new Refusal(422, '這個關卡一開始就已經通關了。');
-  if (!E.replay(level, moves)?.won) throw new Refusal(422, '通關驗證失敗：照這份紀錄重播沒有通關。');
+  const problem = E.checkProof(level, moves);
+  if (problem) throw new Refusal(422, problem);
   const map = JSON.stringify({ floor: level.floor, objects: level.objects, fences: level.fences });
   return { name, author, map, hash: await sha256(map), moves, steps: moves.length / 2 };
 }
 
-const COLUMNS = 'seq, id, name, author, author_key, map, steps, created_at, updated_at';
+/** 決定放進哪個題庫。主線只有知道 MAIN_KEY 的人能放；沒有設定 MAIN_KEY 時誰都不行。 */
+async function pickCategory(env, { category, mainKey }, fallback) {
+  const picked = category ?? fallback;
+  if (!CATEGORIES.includes(picked)) throw new Refusal(400, '沒有這個題庫。');
+  if (picked === 'main') {
+    if (!env.MAIN_KEY) throw new Refusal(403, '主線目前沒有開放上傳。');
+    if (typeof mainKey !== 'string' || await sha256(mainKey) !== await sha256(env.MAIN_KEY)) throw new Refusal(403, '主線密碼不對。');
+  }
+  return picked;
+}
+
+const COLUMNS = 'seq, id, name, author, author_key, category, map, steps, created_at, updated_at';
 
 function present(row, key) {
   return {
     id: row.id,
     author: row.author,
+    category: row.category,
     steps: row.steps,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -92,12 +107,13 @@ async function findMine(env, id, key) {
   const row = await find(env, id);
   if (!row) throw new Refusal(404, '找不到這個關卡，可能已經被刪除了。');
   if (row.author_key !== key) throw new Refusal(403, '只有作者可以修改這個關卡。');
+  return row;
 }
 
 /** 執行寫入；地圖和別人的重複時，換成看得懂的錯誤。 */
-async function write(statement) {
+async function write(env, statements) {
   try {
-    return await statement.run();
+    return await env.DB.batch(statements);
   } catch (err) {
     if (/UNIQUE constraint failed: levels\.map_hash/.test(err.message)) {
       throw new Refusal(409, '線上已經有一模一樣的關卡了。');
@@ -107,12 +123,20 @@ async function write(statement) {
 }
 
 async function list(env, url, key) {
-  const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
+  const category = url.searchParams.get('category');
+  if (category !== null && !CATEGORIES.includes(category)) throw new Refusal(400, '沒有這個題庫。');
+  const cursor = Number(url.searchParams.get('cursor')) || null;
   const mine = url.searchParams.get('mine') === '1';
   if (mine && !key) return json({ levels: [], next: null });
+  const forward = category === 'main'; // 主線從第一關開始排
+  const filters = [
+    ...(cursor ? [[`seq ${forward ? '>' : '<'} ?`, cursor]] : []),
+    ...(category ? [['category = ?', category]] : []),
+    ...(mine ? [['author_key = ?', key]] : []),
+  ];
   const { results } = await env.DB
-    .prepare(`SELECT ${COLUMNS} FROM levels WHERE seq < ?1 ${mine ? 'AND author_key = ?2' : ''} ORDER BY seq DESC LIMIT ${PAGE + 1}`)
-    .bind(...(mine ? [before, key] : [before]))
+    .prepare(`SELECT ${COLUMNS} FROM levels ${filters.length ? `WHERE ${filters.map(([sql]) => sql).join(' AND ')}` : ''} ORDER BY seq ${forward ? 'ASC' : 'DESC'} LIMIT ${PAGE + 1}`)
+    .bind(...filters.map(([, value]) => value))
     .all();
   const rows = results.slice(0, PAGE);
   return json({ levels: rows.map((r) => present(r, key)), next: results.length > PAGE ? rows[PAGE - 1].seq : null });
@@ -143,19 +167,30 @@ async function route(request, env) {
     return json({ id });
   }
 
-  const entry = await verify(await readBody(request));
+  const body = await readBody(request);
+  const entry = await verify(body);
   const now = Date.now();
   if (action === 'PUT one') {
-    await findMine(env, id, key);
-    await write(env.DB
-      .prepare('UPDATE levels SET name = ?, author = ?, map = ?, map_hash = ?, moves = ?, steps = ?, updated_at = ? WHERE id = ? AND author_key = ?')
-      .bind(entry.name, entry.author, entry.map, entry.hash, entry.moves, entry.steps, now, id, key));
+    const category = await pickCategory(env, body, (await findMine(env, id, key)).category);
+    await write(env, [env.DB
+      .prepare('UPDATE levels SET category = ?, name = ?, author = ?, map = ?, map_hash = ?, moves = ?, steps = ?, updated_at = ? WHERE id = ? AND author_key = ?')
+      .bind(category, entry.name, entry.author, entry.map, entry.hash, entry.moves, entry.steps, now, id, key)]);
     return json({ id });
   }
+  const category = await pickCategory(env, body, 'community');
   const newId = crypto.randomUUID().replaceAll('-', '').slice(0, 12);
-  await write(env.DB
-    .prepare('INSERT INTO levels (id, name, author, author_key, map, map_hash, moves, steps, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(newId, entry.name, entry.author, key, entry.map, entry.hash, entry.moves, entry.steps, now, now));
+  const today = new Date(now).toISOString().slice(0, 10);
+  // 兩句在同一個交易裡：額度用完就不會新增，真的新增了才計數
+  const [added] = await write(env, [
+    env.DB
+      .prepare(`INSERT INTO levels (id, category, name, author, author_key, map, map_hash, moves, steps, created_at, updated_at)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE COALESCE((SELECT published FROM daily WHERE day = ?), 0) < ${DAILY_LIMIT}`)
+      .bind(newId, category, entry.name, entry.author, key, entry.map, entry.hash, entry.moves, entry.steps, now, now, today),
+    env.DB
+      .prepare('INSERT INTO daily (day, published) SELECT ?, 1 WHERE EXISTS (SELECT 1 FROM levels WHERE id = ?) ON CONFLICT (day) DO UPDATE SET published = published + 1')
+      .bind(today, newId),
+  ]);
+  if (!added.meta.changes) throw new Refusal(429, '今天全站的發布名額已經用完了，請在台灣時間早上 8 點之後再試。');
   return json({ id: newId }, 201);
 }
 
