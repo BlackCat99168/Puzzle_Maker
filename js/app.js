@@ -1,4 +1,4 @@
-/* 設計、試玩與線上關卡的切換，以及共用的鍵盤入口與提示訊息。 */
+/* 設計、試玩、線上關卡與觀戰的切換，以及共用的鍵盤入口與提示訊息。 */
 (function (root) {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -15,6 +15,8 @@
   function show(next, tab) {
     mode = next;
     document.body.dataset.mode = mode;
+    if (mode !== 'watch') root.Watch.close();
+    $('watch').hidden = mode !== 'watch';
     for (const m of ['design', 'play', 'online']) {
       $(m).hidden = m !== mode;
       $(`mode-${m}`).setAttribute('aria-pressed', m === tab);
@@ -23,9 +25,8 @@
     root.scrollTo(0, 0);
   }
 
-  /** 網址的 #level=編號 就是分享連結，只有在玩線上關卡時才留著。 */
-  function setLink(id) {
-    const hash = id ? `#level=${id}` : '';
+  /** 網址的 #level=編號 是關卡的分享連結，#watch=編號 是觀戰連結，離開那個畫面就拿掉。 */
+  function setLink(hash) {
     if (location.hash !== hash) history.replaceState(null, '', hash || location.pathname + location.search);
   }
 
@@ -39,7 +40,7 @@
       if (error) return toast(`還不能試玩：${error.text}`);
     }
     visiting = false;
-    setLink(null);
+    setLink('');
     show(next, next);
     if (mode === 'play') root.Play.open(root.Editor.level());
     else if (mode === 'online') root.Online.load();
@@ -48,12 +49,21 @@
 
   function playOnline(item) {
     visiting = true;
-    setLink(item.id);
+    setLink(`#level=${item.id}`);
     show('play', 'online');
     root.Play.open(item.level, item);
   }
 
+  function watch(id) {
+    visiting = false;
+    setLink(`#watch=${id}`);
+    show('watch', null);
+    root.Watch.open(id);
+  }
+
   function followLink() {
+    const room = /^#watch=([0-9a-f]{16})$/.exec(location.hash)?.[1];
+    if (room) return watch(room);
     const id = /^#level=([\w-]+)$/.exec(location.hash)?.[1];
     if (id) root.Online.openLink(id);
   }
@@ -63,11 +73,11 @@
   $('mode-online').onclick = () => setMode('online');
   root.addEventListener('hashchange', followLink);
   document.addEventListener('keydown', (e) => {
-    if (mode === 'online' || document.querySelector('dialog[open]') || e.isComposing || e.target.matches('input, textarea')) return;
+    if (mode === 'online' || mode === 'watch' || document.querySelector('dialog[open]') || e.isComposing || e.target.matches('input, textarea')) return;
     (mode === 'design' ? root.Editor : root.Play).onKey(e);
   });
 
-  root.App = { setMode, playOnline, toast };
+  root.App = { setMode, playOnline, watch, toast };
   root.Editor.init();
   followLink();
 })(self);

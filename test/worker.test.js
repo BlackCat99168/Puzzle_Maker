@@ -28,7 +28,7 @@ test.beforeEach(async () => {
   mainKey = 'secret';
   const dir = path.join(__dirname, '../migrations');
   const sql = fs.readdirSync(dir).sort().map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n').replace(/--.*$/gm, '');
-  for (const table of ['levels', 'daily']) await proxy.env.DB.prepare(`DROP TABLE IF EXISTS ${table}`).run();
+  for (const table of ['levels', 'daily', 'daily_rooms']) await proxy.env.DB.prepare(`DROP TABLE IF EXISTS ${table}`).run();
   for (const s of sql.split(';').filter((x) => x.trim())) await proxy.env.DB.prepare(s).run();
 });
 

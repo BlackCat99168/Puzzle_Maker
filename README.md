@@ -41,7 +41,7 @@
 
 ## 線上版
 
-網站、後端和資料庫都在 Cloudflare（Workers + D1）。發布的流程：
+網站、後端和資料庫都在 Cloudflare（Workers、D1 和 Durable Objects）。發布的流程：
 
 1. 作者在設計介面按「發布到線上」，自己通關一次。
 2. 瀏覽器把關卡和每一步操作送到後端。
@@ -56,6 +56,14 @@
 `node js/solver.js level.json` 可以找出最短解，輸出就是能匯入的格式。
 
 沒有帳號系統。瀏覽器會自己產生一把作者金鑰，資料庫只存它的雜湊；清除瀏覽資料或換裝置後，就不能再修改之前發布的關卡。
+
+### 讓 AI 玩，並即時觀看
+
+在試玩畫面按「讓 AI 玩」會開一個房間，並產生一段給 AI 的文字。AI 透過 API 一次走一步（說明在 `play.txt`），拿到觀戰連結的人會即時看到每一步和 AI 的思路，事後也能重播。只有拿到操作密碼的 AI 能操作。
+
+- 每個房間是一個 Durable Object，用 WebSocket 推送，沒有動作時會休眠。
+- 每個房間最多操作 500 次，全站每天最多開 100 個房間，房間 30 天後刪除（數字都在 `worker/rooms.mjs`）。
+- 網站無法阻止 AI 用求解工具找答案，只能在說明裡要求。
 
 ### 在自己的電腦執行
 
@@ -105,8 +113,13 @@ npx wrangler d1 execute DB --remote --command "DELETE FROM levels WHERE id = '�
 - `js/board.js`：棋盤與圖案（SVG）
 - `js/editor.js`、`js/play.js`、`js/online.js`、`js/app.js`：設計、試玩、線上關卡、切換
 - `js/solver.js`：求解工具，只在 Node 執行
+- `js/game.js`：一場遊戲的進行與文字版盤面，後端和觀戰畫面共用
+- `js/watch.js`：讓 AI 玩、觀戰與重播
 - `ai.txt`：給 AI 看的出題說明；改規則時要一起更新
+- `play.txt`：給 AI 看的遊玩說明，規則的部分直接引用 `ai.txt`
 - `worker/index.mjs`：線上關卡的 API 與通關驗證
+- `worker/rooms.mjs`：AI 遊玩的房間
+- `worker/http.mjs`：API 共用的小工具
 - `migrations/`：D1 資料表
 - `js/samples.js`：範例關卡
 

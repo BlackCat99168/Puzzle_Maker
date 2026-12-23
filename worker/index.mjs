@@ -1,5 +1,5 @@
 /*
- * 線上關卡的後端（Cloudflare Workers + D1）。
+ * 線上關卡的後端（Cloudflare Workers + D1）。AI 遊玩的房間在 rooms.mjs。
  *
  *   GET    /api/levels?category=&mine=1&cursor=  已驗證的關卡；主線照發布順序，其他新的在前
  *   GET    /api/levels/:id
@@ -12,47 +12,21 @@
  * category 是 community（預設）、ai 或 main；放進主線要附上和 MAIN_KEY 相同的 mainKey。
  */
 import E from '../js/engine.js';
+import { Refusal, answer, cleanText, json, readBody, sha256 } from './http.mjs';
+import { Room, routeRooms } from './rooms.mjs';
+
+export { Room };
 
 const PAGE = 24;
-const MAX_BODY = 32 * 1024;
 const MAX_AUTHOR = 20;
 const DAILY_LIMIT = 500; // 全站每天最多發布幾關，避免有人用程式灌滿資料庫
 const CATEGORIES = ['main', 'community', 'ai'];
-
-class Refusal extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
-
-const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
-
-async function sha256(text) {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
-  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-/** 去掉控制字元與隱形的排版字元，並把連續空白縮成一個。 */
-const cleanText = (value, max) => (typeof value === 'string'
-  ? [...value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('').trim() : '');
 
 async function authorKey(request, required) {
   const key = request.headers.get('X-Author-Key') || '';
   if (/^[\w-]{32,64}$/.test(key)) return sha256(key);
   if (required) throw new Refusal(401, '缺少作者金鑰，請重新整理頁面再試。');
   return null;
-}
-
-async function readBody(request) {
-  if (Number(request.headers.get('Content-Length')) > MAX_BODY) throw new Refusal(413, '關卡資料太大了。');
-  const text = await request.text();
-  if (text.length > MAX_BODY) throw new Refusal(413, '關卡資料太大了。');
-  try {
-    return Object(JSON.parse(text));
-  } catch {
-    throw new Refusal(400, '收到的資料不是有效的 JSON。');
-  }
 }
 
 /** 檢查投稿並重播通關紀錄，回傳可以存進資料庫的欄位。 */
@@ -195,13 +169,5 @@ async function route(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
-    try {
-      return await route(request, env);
-    } catch (err) {
-      if (err instanceof Refusal) return json({ error: err.message }, err.status);
-      console.error(err);
-      return json({ error: '伺服器發生問題，請稍後再試。' }, 500);
-    }
-  },
+  fetch: (request, env) => answer(async () => await routeRooms(request, env) ?? route(request, env)),
 };

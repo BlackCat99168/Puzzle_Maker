@@ -45,6 +45,7 @@
     online = item;
     $('play-author').hidden = !online;
     $('play-link').hidden = !online;
+    $('play-ai').hidden = !root.Online.available;
     if (online) $('play-author').textContent = `${online.author} 設計，作者用 ${online.steps} 步通關`;
     board.replaceChildren();
     history = [E.start(level)];
@@ -155,6 +156,7 @@
   $('restart').onclick = restart;
   $('interact').onclick = interact;
   $('play-link').onclick = () => root.Online.copyLink(online.id);
+  $('play-ai').onclick = () => root.Watch.invite(level);
   $('heroes').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (b) select(b.dataset.hero);
