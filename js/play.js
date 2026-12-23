@@ -30,11 +30,12 @@
   // 重新開始也算一筆（沒有 by），所以按錯了可以回到重新開始之前。
   let history = [];
   let active = null;
+  let images = []; // 現在鏡子會反射的東西，格式見 E.reflections
 
   const now = () => history[history.length - 1];
   /** 變成水晶的英雄還在名單上，但不能操作。 */
   const canAct = (hero) => now().pieces.some((p) => p.form === hero && p.alive);
-  const heroes = () => now().pieces.filter((p) => E.isHero(p.ch)).map((p) => p.ch).sort();
+  const heroes = () => [...new Set(now().pieces.filter((p) => E.isHero(p.ch)).map((p) => p.ch))].sort();
 
   /** 這一輪走過的步驟：從最後一次重新開始算起。 */
   const steps = () => history.slice(history.findLastIndex((s) => !s.by) + 1).map((s) => s.by);
@@ -60,7 +61,7 @@
   function undo() {
     if (history.length < 2) return;
     const undone = history.pop();
-    if (!canAct(active)) active = undone.by?.[0] ?? heroes().find(canAct) ?? active;
+    if (!canAct(active)) active = [undone.by?.[0], ...heroes()].find(canAct) ?? active;
     render();
   }
 
@@ -68,6 +69,13 @@
     const next = E.move(level, now(), active, dir);
     if (!next) return;
     history.push({ ...next, by: E.encodeMove(active, dir) });
+    render(next.attacks);
+  }
+
+  function interact() {
+    const next = E.interact(level, now(), images);
+    if (!next) return;
+    history.push({ ...next, by: E.INTERACT });
     render(next.attacks);
   }
 
@@ -85,16 +93,20 @@
 
   function render(attacks) {
     const state = now();
-    B.draw(board, level, state, { active, attacks });
+    images = state.won || state.lost ? [] : E.reflections(level, state);
+    B.draw(board, level, state, { active, attacks, guides: images });
     $('play-name').textContent = level.name || '未命名關卡';
     const monsters = state.pieces.filter((p) => E.isMonster(p.ch));
     $('steps').textContent = `${steps().length} 步${
       monsters.length ? `，剩 ${monsters.filter((p) => p.alive && p.form === p.ch).length} 隻怪物` : ''}`;
     $('play-undo').disabled = history.length < 2;
     $('restart').disabled = !steps().length;
-    $('heroes').innerHTML = state.pieces.filter((p) => E.isHero(p.ch)).sort((a, b) => a.ch - b.ch).map((p) =>
-      `<button type="button" data-hero="${p.ch}" title="${INFO[p.ch]}" aria-pressed="${p.ch === active}"${canAct(p.ch) ? '' : ' disabled'}>${
-        B.pieceIcon(p)}${E.HERO_NAMES[p.ch]}</button>`).join('');
+    $('interact').disabled = !images.length || images.some((i) => i.blocked);
+    $('heroes').innerHTML = heroes().map((ch) => {
+      const all = state.pieces.filter((p) => p.ch === ch); // 分身共用一個按鈕
+      return `<button type="button" data-hero="${ch}" title="${INFO[ch]}" aria-pressed="${ch === active}"${canAct(ch) ? '' : ' disabled'}>${
+        B.pieceIcon(all.find((p) => p.alive && p.form === ch) || all[0])}${E.HERO_NAMES[ch]}${all.length > 1 ? `<b>×${all.length}</b>` : ''}</button>`;
+    }).join('');
     renderResult(state);
   }
 
@@ -133,6 +145,7 @@
     if (KEYS[e.code]) { e.preventDefault(); go(KEYS[e.code]); }
     else if (digit) select(digit[1]);
     else if (e.code === 'Tab') { e.preventDefault(); cycle(e.shiftKey ? -1 : 1); }
+    else if (e.code === 'KeyE' && !e.repeat) interact();
     else if (e.code === 'KeyZ') undo();
     else if (e.code === 'KeyR' && !e.repeat) restart();
     else if (e.code === 'Escape') leave();
@@ -140,6 +153,7 @@
 
   $('play-undo').onclick = undo;
   $('restart').onclick = restart;
+  $('interact').onclick = interact;
   $('play-link').onclick = () => root.Online.copyLink(online.id);
   $('heroes').addEventListener('click', (e) => {
     const b = e.target.closest('button');

@@ -407,3 +407,166 @@ test('重播通關紀錄', () => {
   assert.equal(E.replay(lv, '1r').won, false);
   for (const bad of ['1u1r1r', '1r1r1l', '2r', '1r1', '4r', null, '1l1r'.repeat(E.MAX_MOVES)]) assert.equal(E.replay(lv, bad), null);
 });
+
+// ---------- 鏡子 ----------
+
+/** 按一次「互動」後的地圖；被擋住時 state 是 null。 */
+function reflect(lv, times = 1) {
+  let s = E.start(lv);
+  for (let i = 0; i < times && s; i++) s = E.interact(lv, s);
+  if (!s) return { rows: null, state: null };
+  const rows = lv.objects.map((r) => [...r].map((c) => (c === '#' ? c : '.')));
+  for (const p of s.pieces) if (p.alive) rows[p.y][p.x] = p.form;
+  return { rows: rows.map((r) => r.join('')), state: s };
+}
+const mirrored = (rows, times) => reflect(level(rows), times).rows;
+
+test('四個朝向的鏡子都把東西送到另一個方向的相同距離，反過來也一樣', () => {
+  const cases = [
+    [['...', '...', 'e.c'], ['c..', '...', 'e..']],
+    [['...', '...', 'c.q'], ['..c', '...', '..q']],
+    [['x.c', '...', '...'], ['x..', '...', 'c..']],
+    [['c.z', '...', '...'], ['..z', '...', '..c']],
+  ];
+  for (const [a, b] of cases) {
+    assert.deepEqual(mirrored(a), b);
+    assert.deepEqual(mirrored(b), a);
+  }
+});
+test('鏡子背面不反射，每個方向只反射第一個東西', () => {
+  assert.equal(mirrored(['...', 'cxc', '.#.']), null);
+  assert.equal(mirrored(['c', 'e']), null); // 另一邊是地圖外
+  assert.equal(mirrored(['cq', '..']), null);
+  assert.equal(mirrored(['c..', '...', '..z']), null);
+  assert.deepEqual(mirrored(['...', '...', '...', 'ec1']), ['...', '...', 'c..', 'e.1']);
+});
+test('牆壁、樹叢和關著的門擋住視線與落點，鐵柵欄不會', () => {
+  for (const [objects, floor] of [[['...', '...', 'e#c']], [['...', '...', 'eTc']], [['...', '...', 'e.c'], ['...', '...', '.R.']]]) {
+    assert.deepEqual(E.reflections(level(objects, floor), E.start(level(objects, floor))), []);
+  }
+  for (const [objects, floor] of [[['#..', '...', 'e.c']], [['...', '#..', 'e.c']], [['...', '...', 'e.c'], ['R..', '...', '...']]]) {
+    const lv = level(objects, floor);
+    assert.deepEqual(E.reflections(lv, E.start(lv)).map((i) => i.blocked), [true]);
+    assert.equal(E.interact(lv, E.start(lv)), null);
+  }
+  let fenced = level(['...', '...', 'e.c']);
+  fenced = E.setFence(E.setFence(fenced, { kind: 'v', x: 0, y: 2 }, true), { kind: 'h', x: 0, y: 1 }, true);
+  assert.deepEqual(reflect(fenced).rows, ['c..', '...', 'e..']);
+});
+test('等距的兩個東西互換位置；落點被不會離開的東西佔住就無效', () => {
+  assert.deepEqual(mirrored(['1..', '...', 'e.c']), ['c..', '...', 'e.1']);
+  assert.equal(mirrored(['1..', 'c..', 'e.c']), null);
+  assert.deepEqual(mirrored(['...', '...', 'c..', 'e.1']), ['...', '1..', '...', 'ec.']);
+});
+test('只要有一個被擋住，全部都不動', () => {
+  const lv = level(['...#...', '.......', 'e.c.#..']);
+  assert.ok(E.interact(lv, E.start(lv)));
+  const bad = level(['...#..', '......', 'e.ce.c']);
+  assert.deepEqual(E.reflections(bad, E.start(bad)).map((i) => i.blocked), [false, true]);
+  assert.equal(E.interact(bad, E.start(bad)), null);
+});
+test('兩面鏡子之間：反射、複製、再合併', () => {
+  const lv = level(['.....', '....1', '.....', 'e...q']);
+  assert.deepEqual(reflect(lv, 1).rows, ['.....', '.....', '.....', 'e.1.q']);
+  const two = reflect(lv, 2);
+  assert.deepEqual(two.rows, ['.....', '1...1', '.....', 'e...q']);
+  assert.equal(new Set(two.state.pieces.map((p) => p.id)).size, 4);
+  assert.deepEqual(reflect(lv, 3).rows, ['.....', '.....', '.....', 'e.1.q']);
+  assert.equal(reflect(lv, 3).state.pieces.length, 3);
+});
+test('反射路徑經過第二面鏡子會轉彎，各段相加等於第一段的長度', () => {
+  const rows = ['....c', '.....', '.....', '.....', '.....', '.....', 'e...q'];
+  assert.deepEqual(mirrored(rows), ['.....', '.....', '.....', '.....', 'c....', '.....', 'e...q']); // 6 = 左 4 + 上 2
+  const [image] = E.reflections(level(rows), E.start(level(rows)));
+  assert.deepEqual(image.path, [[4, 0], [4, 6], [0, 6], [0, 4]]);
+  assert.equal(mirrored(['....c', '.....', '.....', '.....', 'e...q']), null); // 剛好落在鏡子上
+  assert.equal(mirrored(['....c', '.....', '.....', '.....', '.....', '.....', 'x...q']), null); // 往下是地圖外
+  assert.equal(mirrored(['....c', '.....', '.....', '.....', '.....', '.....', 'q...q']), null); // 碰到背面
+});
+test('不同的東西不能落在同一格，水晶化的英雄要同一位才能合併', () => {
+  assert.equal(mirrored(['c...1', '.....', 'e...q']), null);
+  assert.equal(mirrored(['1...2', '.....', 'e...q']), null);
+  assert.deepEqual(mirrored(['g...g', '.....', 'e...q']), ['.....', '.....', 'e.g.q']);
+  const lv = level(['c...2', '.....', 'e...q']);
+  const s = E.start(lv);
+  s.pieces.find((p) => p.ch === '2').form = 'c';
+  assert.equal(E.interact(lv, s), null);
+});
+test('鏡子可以推、拉、交換、帶著走，掉進水裡變成地面', () => {
+  assert.equal(after('1q.', '1', 'right'), '.1q');
+  assert.equal(after('q2.', '2', 'right'), '.q2');
+  assert.equal(after('5q.', '5', 'right'), '.5q');
+  assert.equal(after('6q.', '6', 'right'), '6c.');
+  const { rows, state } = play(level(['1e..'], ['..~.']), ['1', 'right']);
+  assert.deepEqual([rows, state.filled], [['.1..'], ['2,0']]);
+});
+test('法師的魔法在鏡面轉彎；碰到背面就和鏡子交換', () => {
+  assert.deepEqual(play(level(['c..', '...', 'e.3']), ['3', 'left']).rows, ['3..', '...', 'e.c']);
+  assert.deepEqual(play(level(['...', '3.e']), ['3', 'right']).rows, ['...', 'e.3']);
+  assert.deepEqual(play(level(['...', 'e.3']), ['3', 'left']).rows, ['...', 'e3.']); // 沒有目標就走一步
+  assert.equal(E.move(level(['..', 'e3']), E.start(level(['..', 'e3'])), '3', 'left'), null); // 鏡子擋在前面
+  assert.deepEqual(play(level(['3...c', '.....', 'e...q', '.....']), ['3', 'down']).rows,
+    ['c...3', '.....', 'e...q', '.....']);
+  const loop = level(['x3z', '...', 'e.q']);
+  assert.equal(E.move(loop, E.start(loop), '3', 'left'), null); // 繞一圈回到自己
+});
+test('火焰在鏡面轉彎，背面會擋住，繞一圈會燒到自己', () => {
+  const dead = (rows) => play(level(rows), ['1', 'right']).state.pieces.filter((p) => !p.alive).map((p) => p.ch).join('');
+  assert.equal(dead(['g...', '....', 'e..<', '1...']), 'g');
+  assert.equal(dead(['....', 'gq.<', '....', '1...']), '');
+  assert.equal(dead(['x<z', '...', 'e.q', '1..']), '<');
+});
+test('火龍反射後，面向沿著光線轉彎', () => {
+  assert.deepEqual(mirrored(['...', '...', 'e.<']), ['^..', '...', 'e..']); // 面向鏡子，出來就背向鏡子
+  assert.deepEqual(mirrored(['...', '...', 'e.>']), ['v..', '...', 'e..']);
+  assert.deepEqual(mirrored(['...', '...', 'e.v']), ['>..', '...', 'e..']);
+  assert.deepEqual(mirrored(['...', '...', '<.q']), ['..v', '...', '..q']);
+});
+test('互動算一步：反射後怪物攻擊、落水、更新門', () => {
+  assert.equal(reflect(level(['.g.', '...', 'e.1'])).state.lost, true);
+  const drown = reflect(level(['...', '...', 'e.1'], ['~..', '...', '...'])).state;
+  assert.equal(drown.pieces.find((p) => p.ch === '1').death, 'water');
+  assert.deepEqual(reflect(level(['...', '...', 'e.c'], ['~..', '...', '...'])).state.filled, ['0,0']);
+  assert.equal(reflect(level(['...', '...', 'e.c'], ['r.R', '...', '...'])).state.open.r, true);
+});
+test('分身一起移動，不會互相推或拉；全部站上終點才通關，死一個就失敗', () => {
+  const clone = (lv, hero, dir) => { const s = reflect(lv, 1).state; return E.move(lv, s, hero, dir) || s; };
+  const where = (s) => s.pieces.filter((p) => p.alive && !E.isMirror(p.form)).map((p) => `${p.form}${p.x}${p.y}`).sort().join(' ');
+  const split = (hero, extra = {}, floor = {}) => {
+    const rows = ['.....', '.....', '.....', '.....', `e.${hero}.q`];
+    const ground = rows.map((_, y) => floor[y] || '.....');
+    return level(rows.map((r, y) => extra[y] || r), ground);
+  };
+  assert.equal(where(clone(split('1'), '1', 'up')), '101 141');
+  assert.equal(where(clone(split('1', { 2: '.c...' }), '1', 'right')), '112 142 c22');
+  assert.equal(where(clone(split('1', { 1: '#....' }), '1', 'up')), '102 141');
+  assert.equal(reflect(split('1', {}, { 2: '*...*' })).state.won, true);
+  assert.equal(reflect(split('1', {}, { 2: '*....' })).state.won, false);
+  assert.equal(reflect(split('1', { 2: '.g...' })).state.lost, true);
+  // 排成一直線的分身
+  const line = (row, hero) => {
+    const lv = level([row.replaceAll(hero, 'c')]);
+    const s = E.start(lv);
+    s.pieces.forEach((p, i) => { if (row[p.x] === hero) s.pieces[i] = { ...p, ch: hero, form: hero }; });
+    const next = E.move(lv, s, hero, 'right') || s;
+    const out = [...'.'.repeat(row.length)];
+    next.pieces.forEach((p) => { out[p.x] = p.form; });
+    return out.join('');
+  };
+  assert.equal(line('11c.', '1'), '.11c');
+  assert.equal(line('1c1.', '1'), '.1c1');
+  assert.equal(line('.11', '1'), '.11');
+  assert.equal(line('c22.', '2'), '.c22');
+  assert.equal(line('2c2.', '2'), '.2c2');
+  assert.equal(line('66.', '6'), '.66');
+  assert.equal(line('.66', '6'), '.6c');
+  assert.equal(line('5.c5..', '5'), '.5.c5.'); // 能量場重疊，水晶也只走一格
+  assert.equal(line('.5.5', '5'), '..55');
+});
+test('鏡子的通關紀錄可以重播', () => {
+  const lv = level(['...', '...', 'e.1'], ['*..', '...', '...']);
+  assert.equal(E.replay(lv, E.INTERACT).won, true);
+  assert.equal(E.replay(lv, '1l1r0i').won, true);
+  assert.equal(E.replay(lv, '0u'), null);
+  assert.equal(E.replay(level(['1.']), '0i'), null);
+});
