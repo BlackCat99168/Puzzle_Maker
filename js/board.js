@@ -194,10 +194,11 @@
     fenceArt({ kind: 'h', x: 0, y: -0.5 })}</svg>`;
 
   /** 工具列等處用的小圖示。 */
-  function icon(layer, ch) {
-    const art = layer === 'objects' ? OBJECT[ch] : floorArt(ch, false);
-    return `<svg viewBox="0 0 100 100" aria-hidden="true">${art}</svg>`;
-  }
+  const icon = (layer, ch) => svgIcon(layer === 'objects' ? OBJECT[ch] : floorArt(ch, false));
+  const svgIcon = (art) => `<svg viewBox="0 0 100 100" aria-hidden="true">${art}</svg>`;
+
+  /** 物件現在的樣子，變成水晶的會畫成水晶。 */
+  const pieceIcon = (piece) => svgIcon(pieceArt(piece));
 
   /**
    * 把關卡畫進 svg。state 是引擎的狀態；活著的物件用 transform 定位，
@@ -279,5 +280,5 @@
     return near[0] || null;
   }
 
-  root.HaulingBoard = { COLOR, FENCE_ICON, draw, icon, cellAt, edgeNear };
+  root.HaulingBoard = { COLOR, FENCE_ICON, draw, icon, pieceIcon, cellAt, edgeNear };
 })(self);

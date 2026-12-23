@@ -26,13 +26,18 @@
   const board = $('play-board');
   let level = null;
   let online = null; // 正在玩的線上關卡；試玩自己的設計時是 null
-  let history = []; // 每一步的狀態，最後一個是現在；by 是走到這裡的那一步
+  // 每一步的狀態，最後一個是現在；by 是走到這裡的那一步。
+  // 重新開始也算一筆（沒有 by），所以按錯了可以回到重新開始之前。
+  let history = [];
   let active = null;
 
   const now = () => history[history.length - 1];
   /** 變成水晶的英雄還在名單上，但不能操作。 */
   const canAct = (hero) => now().pieces.some((p) => p.form === hero && p.alive);
   const heroes = () => now().pieces.filter((p) => E.isHero(p.ch)).map((p) => p.ch).sort();
+
+  /** 這一輪走過的步驟：從最後一次重新開始算起。 */
+  const steps = () => history.slice(history.findLastIndex((s) => !s.by) + 1).map((s) => s.by);
 
   function open(next, item = null) {
     level = next;
@@ -41,20 +46,21 @@
     $('play-link').hidden = !online;
     if (online) $('play-author').textContent = `${online.author} 設計，作者用 ${online.steps} 步通關`;
     board.replaceChildren();
-    restart();
+    history = [E.start(level)];
     active = heroes()[0];
     render();
   }
 
   function restart() {
-    history = [E.start(level)];
+    if (!steps().length) return;
+    history.push(E.start(level));
     render();
   }
 
   function undo() {
     if (history.length < 2) return;
     const undone = history.pop();
-    if (!canAct(active)) active = undone.by[0];
+    if (!canAct(active)) active = undone.by?.[0] ?? heroes().find(canAct) ?? active;
     render();
   }
 
@@ -82,12 +88,13 @@
     B.draw(board, level, state, { active, attacks });
     $('play-name').textContent = level.name || '未命名關卡';
     const monsters = state.pieces.filter((p) => E.isMonster(p.ch));
-    $('steps').textContent = `${history.length - 1} 步${
+    $('steps').textContent = `${steps().length} 步${
       monsters.length ? `，剩 ${monsters.filter((p) => p.alive && p.form === p.ch).length} 隻怪物` : ''}`;
     $('play-undo').disabled = history.length < 2;
-    $('restart').disabled = history.length < 2;
-    $('heroes').innerHTML = heroes().map((h) => `<button type="button" data-hero="${h}" aria-pressed="${h === active}"${canAct(h) ? '' : ' disabled'}>${
-      B.icon('objects', h)}<span>${E.HERO_NAMES[h]}<small>${canAct(h) || state.lost ? INFO[h] : '變成水晶了'}</small></span></button>`).join('');
+    $('restart').disabled = !steps().length;
+    $('heroes').innerHTML = state.pieces.filter((p) => E.isHero(p.ch)).sort((a, b) => a.ch - b.ch).map((p) =>
+      `<button type="button" data-hero="${p.ch}" title="${INFO[p.ch]}" aria-pressed="${p.ch === active}"${canAct(p.ch) ? '' : ' disabled'}>${
+        B.pieceIcon(p)}${E.HERO_NAMES[p.ch]}</button>`).join('');
     renderResult(state);
   }
 
@@ -98,7 +105,7 @@
     const victim = state.pieces.find((p) => E.isHero(p.ch) && !p.alive);
     box.querySelector('strong').textContent = state.won ? '通關！' : `${E.HERO_NAMES[victim.ch]}${DEATHS[victim.death][0]}`;
     box.querySelector('p').textContent = state.won
-      ? `所有英雄都站上終點，共 ${history.length - 1} 步。` : `${DEATHS[victim.death][1]}復原一步再試試。`;
+      ? `所有英雄都站上終點，共 ${steps().length} 步。` : `${DEATHS[victim.death][1]}回到上一步再試試。`;
     const button = (text, action, main) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -107,11 +114,11 @@
       b.onclick = () => action();
       return b;
     };
-    const canPublish = !online && root.Online.available && history.length > 1;
+    const canPublish = !online && root.Online.available && steps().length > 0;
     const publish = button(level.onlineId ? '更新線上版本' : '發布這一關',
-      () => root.Online.publish(level, history.slice(1).map((s) => s.by).join('')), true);
+      () => root.Online.publish(level, steps().join('')), true);
     box.querySelector('.row').replaceChildren(...(state.won
-      ? [...(canPublish ? [publish] : []), button(online ? '回到線上關卡' : '回到設計', leave, !canPublish), button('再玩一次', restart)] : [button('復原一步', undo, true), button('重新開始', restart)]));
+      ? [...(canPublish ? [publish] : []), button(online ? '回到線上關卡' : '回到設計', leave, !canPublish), button('再玩一次', restart)] : [button('回到上一步', undo, true), button('重新開始', restart)]));
   }
 
   const leave = () => root.App.setMode(online ? 'online' : 'design');
