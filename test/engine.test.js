@@ -433,7 +433,7 @@ test('四個朝向的鏡子都把東西送到另一個方向的相同距離，�
     assert.deepEqual(mirrored(b), a);
   }
 });
-test('鏡子背面不反射，每個方向只反射第一個東西', () => {
+test('鏡子背面不反射，也不反射第一個東西後面的東西', () => {
   assert.equal(mirrored(['...', 'cxc', '.#.']), null);
   assert.equal(mirrored(['c', 'e']), null); // 另一邊是地圖外
   assert.equal(mirrored(['cq', '..']), null);
@@ -453,10 +453,25 @@ test('牆壁、樹叢和關著的門擋住視線與落點，鐵柵欄不會', ()
   fenced = E.setFence(E.setFence(fenced, { kind: 'v', x: 0, y: 2 }, true), { kind: 'h', x: 0, y: 1 }, true);
   assert.deepEqual(reflect(fenced).rows, ['c..', '...', 'e..']);
 });
-test('等距的兩個東西互換位置；落點被不會離開的東西佔住就無效', () => {
-  assert.deepEqual(mirrored(['1..', '...', 'e.c']), ['c..', '...', 'e.1']);
-  assert.equal(mirrored(['1..', 'c..', 'e.c']), null);
-  assert.deepEqual(mirrored(['...', '...', 'c..', 'e.1']), ['...', '1..', '...', 'ec.']);
+test('每面鏡子只反射離它最近的東西，較遠的不動，也不會讓互動無效', () => {
+  assert.deepEqual(mirrored(['1....', '.....', '.....', '.....', '.....', 'e.c..']), ['1....', '.....', '.....', 'c....', '.....', 'e....']);
+  assert.deepEqual(mirrored(['...', '1..', 'e.c']), ['...', '...', 'e1c']);
+  assert.deepEqual(mirrored(['#....', '1....', 'e..c.']), ['#....', '.....', 'e1.c.']); // 水晶若要反射會被牆擋住
+});
+test('落點上有別的東西就無法反射，等距的兩個東西彼此擋住', () => {
+  for (const rows of [['1..', '...', 'e.c'], ['c..', '...', 'e.c']]) { // 一樣的東西也不互換或合併
+    const lv = level(rows);
+    assert.deepEqual(E.reflections(lv, E.start(lv)).map((i) => i.blocked), [true, true]);
+    assert.equal(E.interact(lv, E.start(lv)), null);
+  }
+});
+test('轉彎之後的路徑上有別的東西，也算被擋住', () => {
+  const rows = ['....1', '.....', '.....', '.....', '.....', '.....', 'e...q'];
+  assert.deepEqual(mirrored(rows)[4], '1....');
+  assert.equal(mirrored(rows.map((r, y) => (y === 5 ? 'c....' : r))), null);
+  const landing = level(rows.map((r, y) => (y === 4 ? 'c....' : r))); // 落點上的水晶這次也會被左邊的鏡子反射走，一樣算擋住
+  assert.deepEqual(E.reflections(landing, E.start(landing)).map((i) => i.blocked).sort(), [false, true]);
+  assert.equal(E.interact(landing, E.start(landing)), null);
 });
 test('只要有一個被擋住，全部都不動', () => {
   const lv = level(['...#...', '.......', 'e.c.#..']);

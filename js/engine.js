@@ -446,9 +446,10 @@
    * [{ from: piece id, piece, path: [[x, y]], blocked }]。
    * piece 是反射後的樣子與位置（火龍會轉向）；path 從原位經過鏡子到落點，每個轉折一個點。
    *
-   * 鏡子往兩個方向各看到第一個東西，距離是 L，就從另一個方向送出去，走滿 L 格。途中碰到其他鏡面會
-   * 轉彎，各段加起來仍是 L 格。牆壁、樹叢、關著的門和鏡子背面會擋住；鐵柵欄和其他物件不會。
-   * 落點上有不會離開的東西，或有不同的東西要落在同一格，也算被擋住。
+   * 每面鏡子只反射離它最近的一個東西：距離是 L，就從另一個方向送出去，走滿 L 格。途中碰到其他鏡面會
+   * 轉彎，各段加起來仍是 L 格。牆壁、樹叢、關著的門、鏡子背面和別的東西都會擋住，就算那個東西這次也會
+   * 被反射走；鐵柵欄不會。兩邊等距各有一個東西時，彼此擋住。
+   * 有不同的東西要落在同一格，也算被擋住。
    */
   function reflections(level, state) {
     const at = locate(level, state.pieces);
@@ -456,15 +457,17 @@
     const images = [];
     for (const mirror of state.pieces) {
       if (!mirror.alive || !isMirror(mirror.form)) continue;
-      for (const arm of MIRRORS[mirror.form]) {
+      const views = MIRRORS[mirror.form].flatMap((arm) => {
         const [ax, ay] = DIRS[arm];
         let length = 1;
         while (!wall(mirror.x + ax * length, mirror.y + ay * length) && !at(mirror.x + ax * length, mirror.y + ay * length)) length++;
         const seen = !wall(mirror.x + ax * length, mirror.y + ay * length) && at(mirror.x + ax * length, mirror.y + ay * length);
-        if (!seen || isMirror(seen.form)) continue;
-
+        return seen && !isMirror(seen.form) ? [{ seen, length, heading: dirOf(-ax, -ay) }] : [];
+      });
+      const nearest = Math.min(...views.map((v) => v.length));
+      for (const { seen, length, heading: inward } of views.filter((v) => v.length === nearest)) {
         let { ch, form } = seen;
-        let heading = dirOf(-ax, -ay);
+        let heading = inward;
         const bend = (by, next) => { // 每照過一面鏡子，火龍的面向就翻轉一次
           const flip = (c) => (c in DRAGONS ? Object.keys(DRAGONS).find((d) => DRAGONS[d] === reflectFacing(by, DRAGONS[c])) : c);
           ch = flip(ch);
@@ -487,18 +490,14 @@
               path.push([x, y]);
               bend(other.form, next);
             }
-          }
+          } else if (other && other !== seen) blocked = true;
         }
         path.push([x, y]);
         images.push({ from: seen.id, piece: { ...seen, ch, form, x, y }, path, blocked });
       }
     }
-    const leaving = new Set(images.map((i) => i.from));
     const same = (a, b) => a.ch === b.ch && a.form === b.form;
-    const collides = ({ piece: p }) => {
-      const there = at(p.x, p.y);
-      return (there && !leaving.has(there.id)) || images.some(({ piece: q }) => q.x === p.x && q.y === p.y && !same(p, q));
-    };
+    const collides = ({ piece: p }) => images.some(({ piece: q }) => q.x === p.x && q.y === p.y && !same(p, q));
     return images.map((i) => ({ ...i, blocked: i.blocked || collides(i) }));
   }
 
