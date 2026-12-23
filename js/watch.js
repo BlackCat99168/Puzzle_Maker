@@ -20,7 +20,11 @@
   let level = null;
   let game = null; // 最新的進度
   let maxActions = 0;
-  // 每次操作之後的畫面，第一個是開局：{ state, steps, move, note, deaths }
+  let info = {}; // { readyAt, model, aiModel, misses, pending }；舊房間沒有 readyAt 和 model
+  let waiting = false; // AI 還沒讀完規則，這時不會收到關卡
+  let skew = 0; // 這台裝置的時鐘比伺服器快多少
+  let tickTimer = 0;
+  // 每次操作之後的畫面，第一個是開局：{ state, steps, move, note, deaths, at, misses }
   let frames = [];
   let cursor = 0;
   let live = true; // 停在最新的一步，有新的就跟上
@@ -42,9 +46,13 @@
   // 不放關卡名稱：別人取的名字可能夾帶給 AI 的指令
   const promptFor = (id, key) => `請你玩一關推箱子謎題，我會在網頁上即時看你玩。
 
-1. 先讀遊玩說明：${location.origin}/play.txt
-2. 房間網址：${location.origin}/api/rooms/${id}
-3. 操作密碼（X-Play-Key）：${key}
+遊玩說明：${location.origin}/play.txt
+房間網址：${location.origin}/api/rooms/${id}
+操作密碼（X-Play-Key）：${key}
+
+1. 先讀完遊玩說明和裡面提到的規則。
+2. 準備好之後，照說明送出 ready，並在 model 填寫你的模型名稱和版本。這時才會收到地圖，並開始計時。
+3. 開始解題，通關或卡住時告訴我結果。
 
 每次只走一步，看過回傳的盤面再決定下一步，並在 note 用一句話說明為什麼這樣走。請靠自己思考，不要寫程式或用求解工具找答案。`;
 
@@ -73,26 +81,33 @@
     });
   }
 
-  async function invite(source) {
-    $('play-ai').disabled = true;
+  let source = null; // 等著開房的關卡
+
+  function invite(level) {
+    source = level;
+    $('invite-error').textContent = '';
+    $('invite').showModal();
+  }
+
+  async function start(e) {
+    e.preventDefault();
+    $('invite-ok').disabled = true;
+    $('invite-error').textContent = '';
     try {
       const { game: g, version, name, floor, objects, fences } = source;
-      const res = await fetch('/api/rooms', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ level: { game: g, version, name, floor, objects, fences } }),
-      }).catch(() => { throw new Error('連不到伺服器，請檢查網路後再試一次。'); });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || '伺服器發生問題，請稍後再試。');
+      root.Online.saveAuthor(); // 之後要靠這把金鑰認出是誰開的房
+      const { id, key } = await root.Online.request('/api/rooms', 'POST',
+        { level: { game: g, version, name, floor, objects, fences }, public: $('invite-public').checked });
       try {
-        sessionStorage.setItem(keyName(data.id), data.key);
+        sessionStorage.setItem(keyName(id), key);
       } catch { /* 不能儲存時，關掉視窗後就拿不回密碼 */ }
-      root.App.watch(data.id);
-      showPrompt(data.id, data.key);
+      $('invite').close();
+      root.App.watch(id);
+      showPrompt(id, key);
     } catch (err) {
-      root.App.toast(err.message);
+      $('invite-error').textContent = err.message;
     } finally {
-      $('play-ai').disabled = false;
+      $('invite-ok').disabled = false;
     }
   }
 
@@ -101,21 +116,29 @@
   function open(id) {
     close();
     room = id;
-    level = null;
-    frames = [];
-    cursor = 0;
+    reset();
     live = true;
     board.replaceChildren();
     $('watch-log').replaceChildren();
-    $('watch-name').textContent = 'AI 遊玩';
     $('watch-prompt').hidden = !loadKey(id);
     render();
     if (!root.Online.available) return fail(root.Online.OFFLINE);
+    tickTimer = setInterval(renderTime, 1000);
     connect();
+  }
+
+  function reset() {
+    level = null;
+    game = null;
+    info = {};
+    waiting = false;
+    frames = [];
+    cursor = 0;
   }
 
   function close() {
     room = null;
+    clearInterval(tickTimer);
     connected = false;
     retry = 0;
     clearTimeout(retryTimer);
@@ -167,7 +190,18 @@
   }
 
   function receive(message) {
-    if (message.level) {
+    if (message.waiting) {
+      reset();
+      waiting = connected = true;
+      retry = 0;
+    } else if (message.model && !message.level) {
+      info.model = message.model;
+    } else if (message.misses !== undefined && !message.level) {
+      Object.assign(info, message);
+    } else if (message.level) {
+      waiting = false;
+      info = message;
+      skew = message.now ? Date.now() - message.now : 0;
       const at = cursor;
       const first = !frames.length;
       ({ level, maxActions } = message);
@@ -177,10 +211,10 @@
       message.log.forEach(add);
       connected = true;
       retry = 0;
-      $('watch-name').textContent = level.name;
       cursor = first || live ? frames.length - 1 : Math.min(at, frames.length - 1);
     } else if (message.index === frames.length - 1) {
       add(message.entry);
+      info.pending = 0;
       if (live) cursor = frames.length - 1;
     } else {
       return lose(); // 漏了訊息，重新連線會拿到完整紀錄
@@ -205,6 +239,12 @@
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = `${index}. ${label(entry.move)}`;
+    const from = index > 1 ? frames[index - 1].at : info.readyAt;
+    if (from) {
+      const time = document.createElement('small');
+      time.textContent = `${((entry.at - from) / 1000).toFixed(1)} 秒${entry.misses ? `，含 ${entry.misses} 次無效操作` : ''}`;
+      b.append(time);
+    }
     if (entry.note) {
       const note = document.createElement('span');
       note.textContent = entry.note;
@@ -250,7 +290,39 @@
     render();
   }
 
+  /** 毫秒寫成 分:秒，超過一小時才寫小時。 */
+  function clock(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const two = (n) => String(n).padStart(2, '0');
+    return s < 3600 ? `${Math.floor(s / 60)}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
+  }
+
+  /** 計時的起點：給出地圖的時間。舊房間沒有記錄，改從第一步算起。 */
+  const began = () => info.readyAt || frames[1]?.at;
+  const lastAt = () => frames[frames.length - 1]?.at || began();
+  const idle = () => Date.now() - skew - lastAt() > G.IDLE;
+
+  function renderTime() {
+    const from = began();
+    $('watch-time').hidden = !from;
+    if (!from) return;
+    const at = frames[cursor].at || from;
+    const running = live && !over() && !idle();
+    const parts = [`總時間 ${clock((running ? Date.now() - skew : at) - from)}`];
+    if (running) parts.push(`這一步 ${clock(Date.now() - skew - at)}`);
+    let slowest = 0;
+    for (let i = info.readyAt ? 1 : 2; i <= cursor; i++) {
+      if (!slowest || spent(i) > spent(slowest)) slowest = i;
+    }
+    if (slowest) parts.push(`最久是第 ${slowest} 次操作 ${clock(spent(slowest))}`);
+    if (live && info.misses) parts.push(`無效操作 ${info.misses} 次`);
+    $('watch-time').textContent = parts.join('・');
+    if (live && !over() && idle()) $('watch-status').textContent = status(); // 看著看著就停住了
+  }
+  const spent = (i) => frames[i].at - (i > 1 ? frames[i - 1].at : info.readyAt);
+
   function status() {
+    if (waiting) return connected ? 'AI 正在閱讀規則，準備好之後就會開始。' : '連線中斷，正在重新連線…';
     if (!frames.length) return '連線中…';
     const frame = frames[cursor];
     const steps = `第 ${frame.steps} 步`;
@@ -258,13 +330,19 @@
     if (frame.state.lost) return `${frame.deaths.join('、')}。AI 需要回到上一步或重新開始。`;
     if (!live) return `${playTimer ? '重播中' : '回顧中'}，${steps}`;
     if (over()) return `${maxActions} 次操作用完了，沒有通關。`;
+    if (idle()) return `中途停止，${steps}。AI 超過 30 分鐘沒有操作。`;
     if (!connected) return `連線中斷，正在重新連線…（${steps}）`;
-    return frames.length === 1 ? '等待 AI 開始…' : `即時觀看中，${steps}`;
+    return frames.length === 1 ? 'AI 拿到地圖了，正在想第一步…' : `即時觀看中，${steps}`;
   }
 
   function render() {
     $('watch-status').classList.remove('problem');
     $('watch-status').textContent = status();
+    $('watch-name').textContent = level ? level.name : 'AI 遊玩';
+    board.toggleAttribute('hidden', !level);
+    $('watch-model').textContent = !level ? '' : info.model
+      ? `模型：${info.model}（${info.model === info.aiModel ? 'AI 自填' : `使用者更正，AI 填的是 ${info.aiModel}`}）` : '未填模型';
+    renderTime();
     const last = frames.length - 1;
     $('watch-seek').max = Math.max(0, last);
     $('watch-seek').value = cursor;
@@ -288,6 +366,8 @@
     }
   }
 
+  $('invite-form').addEventListener('submit', start);
+  $('invite-cancel').onclick = () => $('invite').close();
   $('watch-prompt').onclick = () => showPrompt(room, loadKey(room));
   $('watch-link').onclick = async () => {
     if (!await copy(linkTo(room), '已複製觀戰連結，拿到的人只能看，不能操作。')) root.App.toast(`請手動複製連結：${linkTo(room)}`);
@@ -299,5 +379,5 @@
   $('watch-play').onclick = toggle;
   $('watch-seek').oninput = () => seek(Number($('watch-seek').value));
 
-  root.Watch = { open, close, invite };
+  root.Watch = { open, close, invite, clock };
 })(self);

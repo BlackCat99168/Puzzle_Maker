@@ -1,4 +1,4 @@
-/* 設計、試玩、線上關卡與觀戰的切換，以及共用的鍵盤入口與提示訊息。 */
+/* 設計、試玩、線上關卡、觀戰與直播紀錄的切換，以及共用的鍵盤入口與提示訊息。 */
 (function (root) {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -17,7 +17,7 @@
     document.body.dataset.mode = mode;
     if (mode !== 'watch') root.Watch.close();
     $('watch').hidden = mode !== 'watch';
-    for (const m of ['design', 'play', 'online']) {
+    for (const m of ['design', 'play', 'online', 'records']) {
       $(m).hidden = m !== mode;
       $(`mode-${m}`).setAttribute('aria-pressed', m === tab);
     }
@@ -44,6 +44,7 @@
     show(next, next);
     if (mode === 'play') root.Play.open(root.Editor.level());
     else if (mode === 'online') root.Online.load();
+    else if (mode === 'records') root.Records.load();
     else root.Editor.render();
   }
 
@@ -71,9 +72,10 @@
   $('mode-design').onclick = () => setMode('design');
   $('mode-play').onclick = () => setMode('play');
   $('mode-online').onclick = () => setMode('online');
+  $('mode-records').onclick = () => setMode('records');
   root.addEventListener('hashchange', followLink);
   document.addEventListener('keydown', (e) => {
-    if (mode === 'online' || mode === 'watch' || document.querySelector('dialog[open]') || e.isComposing || e.target.matches('input, textarea')) return;
+    if (!['design', 'play'].includes(mode) || document.querySelector('dialog[open]') || e.isComposing || e.target.matches('input, textarea')) return;
     (mode === 'design' ? root.Editor : root.Play).onKey(e);
   });
 

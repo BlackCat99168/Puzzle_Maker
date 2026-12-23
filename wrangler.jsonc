@@ -12,8 +12,8 @@
   // AI 遊玩的房間，一個房間一個 Durable Object；免費方案只能用 SQLite 版
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
-  // WRITE_LIMIT：同一個 IP 每分鐘最多寫入（發布、更新、刪除、開 AI 房間）10 次
-  // PLAY_LIMIT：同一個 IP 每分鐘最多在一個房間操作 60 次，另外最多查看盤面或觀戰 60 次
+  // WRITE_LIMIT：同一個 IP 每分鐘最多寫入（發布、更新、刪除、開 AI 房間、管理直播紀錄）10 次
+  // PLAY_LIMIT：同一個 IP 每分鐘最多在一個房間操作 60 次，另外最多查看盤面、紀錄或觀戰 60 次
   "ratelimits": [
     { "name": "WRITE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
     { "name": "PLAY_LIMIT", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }

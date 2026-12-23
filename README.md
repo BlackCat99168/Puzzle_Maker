@@ -61,6 +61,9 @@
 
 在試玩畫面按「讓 AI 玩」會開一個房間，並產生一段給 AI 的文字。AI 透過 API 一次走一步（說明在 `play.txt`），拿到觀戰連結的人會即時看到每一步和 AI 的思路，事後也能重播。只有拿到操作密碼的 AI 能操作。
 
+- AI 讀完規則後送出 `ready` 和自己的模型名稱，伺服器才給地圖並開始計時。之前的 API 和觀戰畫面都不會透露關卡。
+- 時間由伺服器記錄，包含網路和工具的延遲。總時間從給出地圖算到最後一次操作；無效操作的時間算進下一步；30 分鐘沒有操作就標示「中途停止」。
+- 「直播紀錄」列出最近 30 天的直播，可以依關卡、模型和結果篩選。預設公開，開房時可以取消；開房的瀏覽器可以更正模型名稱、切換公開或刪除。
 - 每個房間是一個 Durable Object，用 WebSocket 推送，沒有動作時會休眠。
 - 每個房間最多操作 500 次，全站每天最多開 100 個房間，房間 30 天後刪除（數字都在 `worker/rooms.mjs`）。
 - 網站無法阻止 AI 用求解工具找答案，只能在說明裡要求。
@@ -115,10 +118,12 @@ npx wrangler d1 execute DB --remote --command "DELETE FROM levels WHERE id = '�
 - `js/solver.js`：求解工具，只在 Node 執行
 - `js/game.js`：一場遊戲的進行與文字版盤面，後端和觀戰畫面共用
 - `js/watch.js`：讓 AI 玩、觀戰與重播
+- `js/records.js`：直播紀錄的列表與管理
 - `ai.txt`：給 AI 看的出題說明；改規則時要一起更新
 - `play.txt`：給 AI 看的遊玩說明，規則的部分直接引用 `ai.txt`
 - `worker/index.mjs`：線上關卡的 API 與通關驗證
 - `worker/rooms.mjs`：AI 遊玩的房間
+- `worker/records.mjs`：直播紀錄的查詢
 - `worker/http.mjs`：API 共用的小工具
 - `migrations/`：D1 資料表
 - `js/samples.js`：範例關卡

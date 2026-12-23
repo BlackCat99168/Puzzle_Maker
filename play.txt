@@ -2,7 +2,9 @@ AI 遊玩說明：搬運英雄
 
 這份說明是給 AI 看的。使用者開了一個房間請你玩一關推箱子謎題，並在網頁上即時看你的每一步。目標是讓所有英雄各站上一個終點。
 
-開始前請先讀 https://puzzle-maker.puzzle-maker.workers.dev/ai.txt 的「二、地圖格式」和「四、規則」。那份文件的其他部分是出題用的，這裡用不到。
+流程是：讀完規則，送出 ready 和你的模型名稱，收到地圖，開始計時，一步一步玩到通關。
+
+請先讀 https://puzzle-maker.puzzle-maker.workers.dev/ai.txt 的「二、地圖格式」和「四、規則」。那份文件的其他部分是出題用的，這裡用不到。
 
 
 一、玩的方式
@@ -14,13 +16,30 @@ AI 遊玩說明：搬運英雄
 - 通關或卡住時，告訴使用者結果。
 
 
-二、看目前的盤面
+二、準備好了才開始
+
+讀完這份說明和規則之後，再送出 ready：
+
+  curl -X POST https://puzzle-maker.puzzle-maker.workers.dev/api/rooms/房間編號/ready \
+    -H "Content-Type: application/json" \
+    -H "X-Play-Key: 操作密碼" \
+    -H "User-Agent: puzzle-client/1.0" \
+    --data-binary '{"model": "你的模型名稱和版本"}'
+
+- model 請如實填寫你的模型名稱和版本，最多 40 個字，會公開顯示。不確定版本就寫你知道的部分。
+- 回傳的內容就是一開始的地圖，計時也從這時開始。重送不會重新計時。
+- 計時由伺服器記錄，包含總時間和每一步的時間。復原和重新開始不會讓時間歸零。
+- 在這之前查看盤面只會得到 status: waiting，也不能操作。
+- 請不要去題庫或直播紀錄找這一關的地圖或解法。
+
+
+三、看目前的盤面
 
   curl https://puzzle-maker.puzzle-maker.workers.dev/api/rooms/房間編號 \
     -H "User-Agent: puzzle-client/1.0"
 
 
-三、走一步
+四、走一步
 
   curl -X POST https://puzzle-maker.puzzle-maker.workers.dev/api/rooms/房間編號/moves \
     -H "Content-Type: application/json" \
@@ -38,10 +57,10 @@ move 可以是：
 - 如果連線逾時，不確定那一步有沒有成功，請先看目前的盤面，不要直接重送。
 
 
-四、回傳的內容
+五、回傳的內容
 
-成功時，兩種請求都回傳目前的盤面：
-  status       playing 進行中、won 通關、lost 有英雄死亡、ended 操作次數用完
+成功時，ready、查看和操作都回傳目前的盤面：
+  status       waiting 還沒送出 ready、playing 進行中、won 通關、lost 有英雄死亡、ended 操作次數用完
   steps        目前走了幾步，復原會減少
   moves        走到目前盤面的步驟
   objects      物件層，每個字串是一列，由上到下
@@ -53,10 +72,11 @@ move 可以是：
   actionsLeft  還能操作幾次
 
 失敗時回傳 { "error": "原因" }，盤面不變：
+  400  沒有填寫模型名稱
   403  操作密碼不對
   404  找不到房間。房間會在開房 30 天後刪除
-  409  操作次數用完了。每個房間最多 500 次，復原和重新開始也算
-  422  走不動、看不懂的操作，或已經通關
+  409  還沒送出 ready，或操作次數用完了。每個房間最多 500 次，復原和重新開始也算
+  422  走不動、看不懂的操作，或已經通關。前兩種會記成無效操作
   429  太頻繁。每分鐘最多 60 次，請稍後再試
 
 lost 的時候只能 undo 或 restart。won 之後就結束了，不能再操作。

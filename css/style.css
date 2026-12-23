@@ -156,12 +156,14 @@ body:is([data-mode="play"], [data-mode="watch"]) #toast { bottom: auto; top: 72p
 /* ---------- 觀戰 ---------- */
 #watch {
   flex: 1; display: grid; gap: 12px 24px; width: 100%; max-width: 1280px; margin: auto; min-height: 0; padding: 12px max(2.5vw, 12px);
-  grid-template: "bar bar" auto "status status" auto "frame side" minmax(120px, 1fr) "controls controls" auto / minmax(0, 1fr) 320px;
+  grid-template: "bar bar" auto "info info" auto "frame side" minmax(120px, 1fr) "controls controls" auto / minmax(0, 1fr) 320px;
 }
 #watch .bar { grid-area: bar; flex-wrap: nowrap; }
 #watch-name { flex: 1; font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #watch .bar button { flex: none; }
-#watch-status { grid-area: status; font-weight: 700; }
+#watch-info { grid-area: info; display: flex; flex-wrap: wrap; gap: 0 18px; }
+#watch-status { font-weight: 700; }
+#watch-model, #watch-time { color: var(--soft); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 #watch-status.problem { color: var(--bad); }
 #watch .frame { grid-area: frame; container-type: size; margin: 8px; }
 #watch-side { grid-area: side; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; min-height: 0; }
@@ -170,6 +172,7 @@ body:is([data-mode="play"], [data-mode="watch"]) #toast { bottom: auto; top: 72p
 #watch-log { list-style: none; margin: 0; padding: 0; overflow-y: auto; position: relative; }
 #watch-log button { display: block; width: 100%; text-align: left; border-color: transparent; font-weight: 700; overflow-wrap: anywhere; }
 #watch-log button[aria-current="step"] { background: var(--panel); border-color: var(--accent); }
+#watch-log small { float: right; margin-left: 8px; font-size: 14px; font-weight: 400; line-height: 24px; color: var(--soft); font-variant-numeric: tabular-nums; }
 #watch-log span { display: block; font-weight: 400; }
 #watch-side.quiet span { display: none; }
 #watch-controls { grid-area: controls; display: flex; align-items: center; gap: 8px; }
@@ -179,14 +182,14 @@ body:is([data-mode="play"], [data-mode="watch"]) #toast { bottom: auto; top: 72p
 @media (max-width: 760px) {
   #watch {
     row-gap: 8px;
-    grid-template: "bar" auto "status" auto "frame" minmax(120px, 1fr) "controls" auto "side" minmax(0, 32%) / minmax(0, 1fr);
+    grid-template: "bar" auto "info" auto "frame" minmax(120px, 1fr) "controls" auto "side" minmax(0, 32%) / minmax(0, 1fr);
   }
   #watch .bar button { font-size: 14px; padding-inline: 10px; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   #watch {
     gap: 4px 14px; max-width: none; padding-block: 6px;
-    grid-template: "frame bar" auto "frame status" auto "frame side" minmax(0, 1fr) "frame controls" auto / minmax(0, 1fr) minmax(0, 360px);
+    grid-template: "frame bar" auto "frame info" auto "frame side" minmax(0, 1fr) "frame controls" auto / minmax(0, 1fr) minmax(0, 360px);
   }
 }
 
@@ -201,6 +204,39 @@ body:is([data-mode="play"], [data-mode="watch"]) #toast { bottom: auto; top: 72p
 #online-levels .open span { color: var(--soft); font-size: 14px; }
 #online-status:empty { display: none; }
 #online-more, #online-retry { justify-self: center; }
+
+/* ---------- 直播紀錄 ---------- */
+#records { display: grid; gap: 14px; padding: 20px max(2.5vw, 16px); max-width: 1280px; margin: auto; }
+#records .bar h2 { margin-right: auto; font-size: 22px; }
+#records-filters { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+#records-filters label { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+#records select { font: inherit; color: inherit; background: var(--bg); border: 1.5px solid var(--line); border-radius: 8px; min-height: 44px; padding: 6px 10px; max-width: 220px; }
+#records table { width: 100%; border-collapse: collapse; }
+#records th { text-align: left; font-size: 14px; font-weight: 500; color: var(--soft); white-space: nowrap; }
+#records th, #records td { padding: 10px 8px; border-bottom: 1.5px solid var(--line); overflow-wrap: anywhere; }
+#records td { font-variant-numeric: tabular-nums; }
+#records td small { display: block; color: var(--soft); font-size: 13px; }
+#records .live { color: var(--bad); font-weight: 700; }
+#records .won { color: var(--accent); font-weight: 700; }
+#records .link { min-height: 0; padding: 0; border: 0; background: none; color: var(--accent); font-weight: 700; text-align: left; text-decoration: underline; }
+#records td .row { flex-wrap: nowrap; justify-content: flex-end; }
+#records td .row button { padding: 4px 10px; font-size: 14px; white-space: nowrap; }
+#records-status:empty { display: none; }
+#records-more { justify-self: center; }
+@media (max-width: 1000px) { /* 每一筆變成一張卡片 */
+  #records thead { display: none; }
+  #records table, #records tbody { display: block; }
+  #records tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; padding: 12px; margin-bottom: 12px; border-radius: 10px; background: var(--panel); }
+  #records td { padding: 0; border: 0; }
+  #records td[data-label]::before { content: attr(data-label); display: block; font-size: 13px; color: var(--soft); }
+  #records td.wide { grid-column: 1 / -1; }
+  #records td .row { flex-wrap: wrap; justify-content: flex-start; }
+}
+@media (max-width: 560px) {
+  #records-filters { display: grid; grid-template-columns: 1fr 1fr; }
+  #records-filters label { display: grid; gap: 2px; }
+  #records select { max-width: none; width: 100%; }
+}
 
 dialog {
   width: min(560px, 100vw - 32px); padding: 22px; border: 0; border-radius: 14px;
@@ -232,7 +268,9 @@ dialog .check input { width: 20px; min-height: 20px; accent-color: var(--accent)
 }
 @media (max-width: 560px) {
   header { flex-wrap: nowrap; gap: 8px; padding: 6px 12px; }
-  h1 { font-size: 19px; white-space: nowrap; }
+  h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* 四個分頁就佔滿一列了 */
+  .modes { flex: 1; }
+  .modes button { flex: 1 1 auto; }
   .modes { padding: 3px; gap: 2px; }
   .modes button { min-width: 0; padding: 4px 10px; font-size: 15px; white-space: nowrap; }
   #level-name { flex-basis: 100%; }

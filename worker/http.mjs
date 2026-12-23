@@ -26,6 +26,14 @@ export async function sha256(text) {
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** 瀏覽器自己產生的作者金鑰，換成資料庫裡存的雜湊。 */
+export async function authorKey(request, required) {
+  const key = request.headers.get('X-Author-Key') || '';
+  if (/^[\w-]{32,64}$/.test(key)) return sha256(key);
+  if (required) throw new Refusal(401, '缺少作者金鑰，請重新整理頁面再試。');
+  return null;
+}
+
 /** 去掉控制字元與隱形的排版字元，並把連續空白縮成一個。 */
 export const cleanText = (value, max) => (typeof value === 'string'
   ? [...value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('').trim() : '');
