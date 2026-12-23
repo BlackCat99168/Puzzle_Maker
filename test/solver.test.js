@@ -9,7 +9,8 @@ const E = require('../js/engine.js');
 const { solve } = require('../js/solver.js');
 
 const level = (objects, floor) => E.parseLevel({ game: E.GAME, version: 1, name: 't', objects, floor });
-const guide = fs.readFileSync(path.join(__dirname, '../ai.txt'), 'utf8');
+const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8').replaceAll('\r\n', '\n'); // Windows 取出的檔案可能是 CRLF
+const guide = read('ai.txt');
 
 test('找出最短解，分得出無解和搜尋不完', () => {
   const water = level(['1c..'], ['..~*']);

@@ -72,6 +72,7 @@
   <div class="bar">
     <h2 id="play-name"></h2>
     <button id="play-link" type="button" hidden>複製連結</button>
+    <button id="play-ai" type="button" hidden>讓 AI 玩</button>
     <span id="steps" aria-live="polite"></span>
   </div>
   <p id="play-author" hidden></p>
@@ -98,6 +99,27 @@
     </div>
   </div>
   <p class="hint">方向鍵或 WASD 移動，1–6 或 Tab 換英雄，E 互動，Z 回到上一步，R 重新開始，Esc 離開。</p>
+</main>
+
+<main id="watch" hidden>
+  <div class="bar">
+    <h2 id="watch-name"></h2>
+    <button id="watch-prompt" type="button" hidden>給 AI 的文字</button>
+    <button id="watch-link" type="button">複製觀戰連結</button>
+  </div>
+  <p id="watch-status" role="status"></p>
+  <div class="frame"><svg id="watch-board" class="board" role="img" aria-label="AI 遊玩的棋盤"></svg></div>
+  <section id="watch-side" aria-label="AI 的每一步">
+    <label class="check"><input id="watch-notes" type="checkbox" checked>顯示 AI 的思路</label>
+    <ol id="watch-log"></ol>
+  </section>
+  <div id="watch-controls">
+    <button id="watch-prev" type="button" aria-label="前一步"><svg viewBox="0 0 24 24"><path d="M6 12l10-7v14z"/></svg></button>
+    <button id="watch-play" type="button">重播</button>
+    <button id="watch-next" type="button" aria-label="後一步"><svg viewBox="0 0 24 24"><path d="M18 12L8 19V5z"/></svg></button>
+    <input id="watch-seek" type="range" min="0" value="0" aria-label="播放位置">
+    <button id="watch-live" type="button">最新</button>
+  </div>
 </main>
 
 <main id="online" hidden>
@@ -148,11 +170,13 @@
 <div id="toast" role="status" hidden></div>
 
 <script src="js/engine.js"></script>
+<script src="js/game.js"></script>
 <script src="js/samples.js"></script>
 <script src="js/board.js"></script>
 <script src="js/editor.js"></script>
 <script src="js/play.js"></script>
 <script src="js/online.js"></script>
+<script src="js/watch.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

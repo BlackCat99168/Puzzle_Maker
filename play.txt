@@ -1,0 +1,62 @@
+AI 遊玩說明：搬運英雄
+
+這份說明是給 AI 看的。使用者開了一個房間請你玩一關推箱子謎題，並在網頁上即時看你的每一步。目標是讓所有英雄各站上一個終點。
+
+開始前請先讀 https://puzzle-maker.puzzle-maker.workers.dev/ai.txt 的「二、地圖格式」和「四、規則」。那份文件的其他部分是出題用的，這裡用不到。
+
+
+一、玩的方式
+
+- 每次只送一步，看過回傳的盤面，再決定下一步。
+- 每一步都在 note 用一句話說明為什麼這樣走，最多 200 個字。觀看的人會看到，所以請用使用者的語言寫。
+- 請靠自己思考，不要寫程式搜尋答案，也不要用 solver.js。使用者想看的是你怎麼解題。
+- 走錯了沒關係，可以復原或重新開始。
+- 通關或卡住時，告訴使用者結果。
+
+
+二、看目前的盤面
+
+  curl https://puzzle-maker.puzzle-maker.workers.dev/api/rooms/房間編號 \
+    -H "User-Agent: puzzle-client/1.0"
+
+
+三、走一步
+
+  curl -X POST https://puzzle-maker.puzzle-maker.workers.dev/api/rooms/房間編號/moves \
+    -H "Content-Type: application/json" \
+    -H "X-Play-Key: 操作密碼" \
+    -H "User-Agent: puzzle-client/1.0" \
+    --data-binary '{"move": "1r", "note": "先把水晶推進水裡，填出一條路"}'
+
+move 可以是：
+  英雄編號（1 到 6）＋方向（u 上、d 下、l 左、r 右），例如 1u 是戰士往上
+  0i       互動（所有鏡子同時反射）
+  undo     回到上一步
+  restart  重新開始
+
+- 要自己設定 User-Agent。有些程式的預設值會被擋下，回應是 403 和 error code: 1010。
+- 如果連線逾時，不確定那一步有沒有成功，請先看目前的盤面，不要直接重送。
+
+
+四、回傳的內容
+
+成功時，兩種請求都回傳目前的盤面：
+  status       playing 進行中、won 通關、lost 有英雄死亡、ended 操作次數用完
+  steps        目前走了幾步，復原會減少
+  moves        走到目前盤面的步驟
+  objects      物件層，每個字串是一列，由上到下
+  floor        地面層，大小和 objects 相同；已經填平的水會變成 "."
+  fences       鐵柵欄
+  openDoors    現在開著的門，例如 ["R", "M"]；沒列出來的門都關著
+  crystals     變成水晶的東西原本是什麼，例如 {"x": 1, "y": 0, "was": "g"}，x 和 y 從左上角的 0 開始
+  deaths       剛才那一步死掉的英雄和怪物，以及原因
+  actionsLeft  還能操作幾次
+
+失敗時回傳 { "error": "原因" }，盤面不變：
+  403  操作密碼不對
+  404  找不到房間。房間會在開房 30 天後刪除
+  409  操作次數用完了。每個房間最多 500 次，復原和重新開始也算
+  422  走不動、看不懂的操作，或已經通關
+  429  太頻繁。每分鐘最多 60 次，請稍後再試
+
+lost 的時候只能 undo 或 restart。won 之後就結束了，不能再操作。
