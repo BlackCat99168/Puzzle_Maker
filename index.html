@@ -71,8 +71,6 @@
     <h2 id="play-name"></h2>
     <button id="play-link" type="button" hidden>複製連結</button>
     <span id="steps" aria-live="polite"></span>
-    <button id="play-undo" type="button">復原一步</button>
-    <button id="restart" type="button">重新開始</button>
   </div>
   <p id="play-author" hidden></p>
   <div class="frame">
@@ -83,16 +81,18 @@
       <div class="row"></div>
     </div>
   </div>
-  <div class="controls">
-    <div id="heroes" role="group" aria-label="選擇英雄"></div>
+  <div id="heroes" role="group" aria-label="選擇英雄"></div>
+  <div class="moves">
+    <button id="play-undo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M5 10h9a5 5 0 0 1 0 10h-3"/></svg>回到上一步</button>
     <div id="pad" role="group" aria-label="移動方向">
       <button data-dir="up" type="button" aria-label="上"><svg viewBox="0 0 24 24"><path d="M12 6l7 10H5z"/></svg></button>
       <button data-dir="left" type="button" aria-label="左"><svg viewBox="0 0 24 24"><path d="M6 12l10-7v14z"/></svg></button>
       <button data-dir="down" type="button" aria-label="下"><svg viewBox="0 0 24 24"><path d="M12 18L5 8h14z"/></svg></button>
       <button data-dir="right" type="button" aria-label="右"><svg viewBox="0 0 24 24"><path d="M18 12L8 19V5z"/></svg></button>
     </div>
+    <button id="restart" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-5l2 2M19 4v5h-5"/></svg>重新開始</button>
   </div>
-  <p class="hint">方向鍵或 WASD 移動，1–6 或 Tab 換英雄，Z 復原，R 重來，Esc 離開。</p>
+  <p class="hint">方向鍵或 WASD 移動，1–6 或 Tab 換英雄，Z 回到上一步，R 重新開始，Esc 離開。</p>
 </main>
 
 <main id="online" hidden>
