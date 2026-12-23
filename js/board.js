@@ -108,6 +108,16 @@
     OBJECT[ch] = `${shadow}${art}<path d="M50 0 60 9H40z" transform="rotate(${CHEVRON[ch]} 50 50)" fill="#ffb02e" stroke="#7a2408" stroke-width="2"/>`;
   }
 
+  // ---------- 鏡子 ----------
+  // 沿對角線立著的鏡子：亮的一面是鏡面，深色木板是背面。先畫朝右上的，再轉到其他方向。
+  const mirror = `<path d="M9 21 21 9 91 79 79 91z" fill="#2b1c12" opacity=".3" transform="translate(-3 5)"/>
+    <path d="M6 22 14 14 86 86 78 94z" fill="#5a3a1f"/><path d="M14 14 22 6 94 78 86 86z" fill="#e3b341"/>
+    <path d="M20 14 25 9 91 75 86 80z" fill="#bff0ff"/><path d="M36 25 41 25 58 42 53 42zM64 53 67 53 76 62 73 62z" fill="#fff"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M60 40 78 22M78 22v14M78 22H64" stroke="#fff" stroke-width="14"/>
+    <path d="M60 40 78 22M78 22v14M78 22H64" stroke="#14707f" stroke-width="7"/></g>`;
+  const MIRROR_TURN = { e: 0, x: 90, z: 180, q: 270 };
+  for (const [ch, turn] of Object.entries(MIRROR_TURN)) OBJECT[ch] = `<g transform="rotate(${turn} 50 50)">${mirror}</g>`;
+
   /** 被德魯伊變成水晶的東西：把本人封在透明的水晶裡，看得出原本是誰。 */
   const frozen = (ch) => `${shadow}<path d="M50 1 87 28 77 88H23L13 28z" fill="#c9f6f5"/>
     <g transform="translate(18 21) scale(.64)">${OBJECT[ch]}</g>
@@ -126,11 +136,23 @@
   const shield = '<circle cx="50" cy="50" r="44" fill="#fff6cf" opacity=".75"/><circle cx="50" cy="50" r="44" fill="none" stroke="#e3b341" stroke-width="6"/>';
 
   /** 打到目標的攻擊特效（受祭司保護時多一圈護盾），畫出來後會自己淡出。 */
-  function attackArt({ kind, dir, cells, saved }) {
-    const turn = { right: 0, down: 90, left: 180, up: 270 }[dir];
-    return cells.map(([x, y]) => `<g transform="translate(${x * 100} ${y * 100})">${
-      kind === 'fire' ? `<g transform="rotate(${turn} 50 50)">${flame}</g>` : slash}${
+  function attackArt({ kind, cells, saved }) {
+    const turn = { right: 0, down: 90, left: 180, up: 270 };
+    return cells.map(([x, y, dir]) => `<g transform="translate(${x * 100} ${y * 100})">${
+      kind === 'fire' ? `<g transform="rotate(${turn[dir]} 50 50)">${flame}</g>` : slash}${
       saved.length && x === cells.at(-1)[0] && y === cells.at(-1)[1] ? shield : ''}</g>`).join('');
+  }
+
+  /** 反射的輔助線：從物件經過鏡子到落點，落點畫出反射後的樣子；被擋住時整條變紅並打叉。 */
+  function guideArt({ piece, path, blocked }, occupied, w, h) {
+    const inside = (v, size) => Math.min(Math.max(v, -0.2), size - 0.8); // 會飛出地圖的，叉叉畫在邊界內側
+    const points = path.map(([x, y]) => [inside(x, w), inside(y, h)]);
+    const line = points.map(([x, y]) => `${x * 100 + 50},${y * 100 + 50}`).join(' ');
+    const [x, y] = points.at(-1);
+    const end = blocked ? '<path class="cross" d="M30 30 70 70M70 30 30 70"/>'
+      : `<g opacity="${occupied ? 0 : 0.6}">${pieceArt(piece)}</g><rect x="7" y="7" width="86" height="86" rx="14"/>`;
+    return `<g class="${blocked ? 'blocked' : ''}"><polyline class="under" points="${line}"/><polyline points="${line}"/>
+      <g transform="translate(${x * 100} ${y * 100})">${end}</g></g>`;
   }
 
   const goal = `<rect x="7" y="7" width="86" height="86" rx="12" fill="#f7f3d6" opacity=".9"/>
@@ -211,7 +233,7 @@
     svg.style.setProperty('--w', w);
     svg.style.setProperty('--h', h);
     if (!svg.querySelector('.ground')) {
-      svg.innerHTML = '<g class="ground"></g><g class="fences"></g><g class="field"></g><g class="threats"></g><g class="pieces"></g><g class="effects"></g><g class="overlay"></g>';
+      svg.innerHTML = '<g class="ground"></g><g class="fences"></g><g class="field"></g><g class="threats"></g><g class="pieces"></g><g class="guides"></g><g class="effects"></g><g class="overlay"></g>';
     }
     let ground = '';
     for (let y = 0; y < h; y++) {
@@ -229,14 +251,16 @@
     svg.querySelector('.fences').innerHTML = ['v', 'h'].flatMap((kind) => level.fences[kind].flatMap((row, y) =>
       [...row].map((ch, x) => (ch === 'x' ? fenceArt({ kind, x, y }) : '')))).join('');
 
-    const bard = options.active === '5' && state.pieces.find((p) => p.form === '5' && p.alive);
-    svg.querySelector('.field').innerHTML = !bard ? '' : `<rect x="${(bard.x - E.FIELD) * 100 + 5}" y="${(bard.y - E.FIELD) * 100 + 5}"
-      width="${E.FIELD * 200 + 90}" height="${E.FIELD * 200 + 90}" rx="22"/>`;
+    const bards = options.active === '5' ? state.pieces.filter((p) => p.form === '5' && p.alive) : [];
+    svg.querySelector('.field').innerHTML = bards.map((bard) => `<rect x="${(bard.x - E.FIELD) * 100 + 5}" y="${(bard.y - E.FIELD) * 100 + 5}"
+      width="${E.FIELD * 200 + 90}" height="${E.FIELD * 200 + 90}" rx="22"/>`).join('');
 
     // 設計時標出火龍現在會燒到的格子
     svg.querySelector('.threats').innerHTML = !options.showFire ? '' : E.findAttacks(level, state.pieces, state.open)
       .filter((a) => a.kind === 'fire')
       .flatMap((a) => a.cells.map(([x, y]) => `<rect x="${x * 100 + 8}" y="${y * 100 + 8}" width="84" height="84" rx="10"/>`)).join('');
+    svg.querySelector('.guides').innerHTML = (options.guides || []).map((image) =>
+      guideArt(image, state.pieces.some((p) => p.alive && p.x === image.piece.x && p.y === image.piece.y), w, h)).join('');
     svg.querySelector('.effects').innerHTML =
       options.attacks?.length ? `<g class="flash">${options.attacks.map(attackArt).join('')}</g>` : ''; // 換新節點，動畫才會重播
 

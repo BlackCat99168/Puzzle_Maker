@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>搬運英雄關卡編輯器</title>
-<meta name="claude:search" content="搬運英雄關卡編輯器：設計並試玩推箱子謎題的網頁工具。在設計介面用畫筆擺放戰士、盜賊、法師、祭司、詩人、德魯伊、哥布林、火龍、水晶、門、怪物門、壓力板、牆壁、樹叢、水、鐵柵欄與終點，再切到試玩介面操作六位英雄。Sokoban level editor for hero puzzles, with a light drafting view and a dark play view.">
+<meta name="claude:search" content="搬運英雄關卡編輯器：設計並試玩推箱子謎題的網頁工具。在設計介面用畫筆擺放戰士、盜賊、法師、祭司、詩人、德魯伊、哥布林、火龍、水晶、鏡子、門、怪物門、壓力板、牆壁、樹叢、水、鐵柵欄與終點，再切到試玩介面操作六位英雄。Sokoban level editor for hero puzzles, with a light drafting view and a dark play view.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
 <link rel="stylesheet" href="css/style.css">
@@ -24,6 +24,8 @@
     <div id="palette"></div>
     <p class="hint">火龍面向</p>
     <div id="facings" class="swatches" role="group" aria-label="火龍的面向"></div>
+    <p class="hint">鏡子朝向</p>
+    <div id="mirrors" class="swatches" role="group" aria-label="鏡子的朝向"></div>
     <p class="hint">壓力板與門的顏色</p>
     <div id="colors" class="swatches" role="group" aria-label="壓力板與門的顏色"></div>
   </section>
@@ -36,7 +38,7 @@
       <button id="clear" type="button">清空</button>
     </div>
     <div class="frame"><svg id="edit-board" class="board" tabindex="0" role="application" aria-label="設計棋盤，方向鍵移動游標，空白鍵放置，Shift 加方向鍵切換該側的鐵柵欄"></svg></div>
-    <p class="hint">拖曳可連續放置，右鍵清除。鐵柵欄要點在格子的邊上，沿著邊拖曳可以畫一整排。按工具旁的按鍵可以快速切換，再按一次 D 會轉動火龍，C 換顏色，P 試玩。</p>
+    <p class="hint">拖曳可連續放置，右鍵清除。鐵柵欄要點在格子的邊上，沿著邊拖曳可以畫一整排。按工具旁的按鍵可以快速切換，再按一次 D 或 R 會轉動火龍或鏡子，C 換顏色，P 試玩。</p>
   </section>
 
   <aside>
@@ -90,9 +92,12 @@
       <button data-dir="down" type="button" aria-label="下"><svg viewBox="0 0 24 24"><path d="M12 18L5 8h14z"/></svg></button>
       <button data-dir="right" type="button" aria-label="右"><svg viewBox="0 0 24 24"><path d="M18 12L8 19V5z"/></svg></button>
     </div>
-    <button id="restart" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-5l2 2M19 4v5h-5"/></svg>重新開始</button>
+    <div class="side">
+      <button id="restart" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-5l2 2M19 4v5h-5"/></svg>重新開始</button>
+      <button id="interact" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M20 9V4h-5M20 4l-6 6M4 12v8h8"/></svg>互動</button>
+    </div>
   </div>
-  <p class="hint">方向鍵或 WASD 移動，1–6 或 Tab 換英雄，Z 回到上一步，R 重新開始，Esc 離開。</p>
+  <p class="hint">方向鍵或 WASD 移動，1–6 或 Tab 換英雄，E 互動，Z 回到上一步，R 重新開始，Esc 離開。</p>
 </main>
 
 <main id="online" hidden>

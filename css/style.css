@@ -58,7 +58,14 @@ header {
 .field { pointer-events: none; }
 .field rect { fill: #9b3fe0; fill-opacity: .24; stroke: #7a22c4; stroke-width: 6; stroke-dasharray: 22 12; }
 .threats rect { fill: #f2601d; opacity: .16; }
-.effects { pointer-events: none; }
+.effects, .guides { pointer-events: none; }
+.guides { fill: none; stroke: #0b7fd6; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.guides polyline { stroke-dasharray: 16 14; }
+.guides .under { stroke: #fff; stroke-width: 13; stroke-dasharray: none; opacity: .75; }
+.guides .blocked { stroke: #d3221a; }
+.guides g g { stroke: none; stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }
+.guides g g > rect, .guides .cross { stroke: #0b7fd6; stroke-width: 7; }
+.guides .blocked .cross { stroke: #d3221a; stroke-width: 13; }
 .flash { animation: fade .7s ease-in forwards; }
 @keyframes fade { 40% { opacity: 1; } to { opacity: 0; } }
 .piece.gone { opacity: 0; pointer-events: none; }
@@ -109,12 +116,17 @@ body[data-mode="play"] { display: flex; flex-direction: column; min-height: 0; h
 #heroes { grid-area: heroes; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 88px); gap: 6px; justify-content: center; }
 #heroes button { display: grid; justify-items: center; padding: 4px 0; font-size: 14px; line-height: 1.3; white-space: nowrap; }
 #heroes svg { width: 40px; height: 40px; }
+#heroes button { position: relative; }
+#heroes b { position: absolute; top: 2px; right: 4px; }
 .moves {
   grid-area: moves; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: center;
   width: 100%; max-width: 440px; justify-self: center;
 }
-.moves > button { display: grid; justify-items: center; gap: 2px; padding: 8px 2px; font-size: 14px; line-height: 1.3; }
-.moves > button svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.moves button:not([data-dir]) { display: grid; justify-items: center; gap: 2px; padding: 8px 2px; font-size: 14px; line-height: 1.3; }
+.moves > button svg, .side svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.side { display: grid; gap: 4px; }
+.moves .side button { min-height: 48px; padding: 2px 0; gap: 0; align-content: center; }
+.side svg { width: 18px; }
 #pad { display: grid; grid-template-columns: repeat(3, 52px); gap: 4px; }
 #pad button { padding: 0; min-height: 48px; display: grid; place-items: center; }
 #pad svg { width: 22px; fill: currentColor; }
@@ -184,6 +196,8 @@ dialog label input { min-height: 44px; padding: 6px 12px; }
   #play { row-gap: 8px; padding-block: 8px; }
   #play-name { font-size: 17px; }
   #heroes { gap: 4px; }
+  .moves { gap: 6px; }
+  .moves button:not([data-dir]) { font-size: 13px; }
   #heroes button { font-size: 13px; }
   #heroes svg { width: 34px; height: 34px; }
   #result { padding: 14px 16px; gap: 6px; }

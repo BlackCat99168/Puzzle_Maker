@@ -17,6 +17,7 @@
     { id: 'c', name: '水晶', layer: 'objects', key: '4' },
     { id: 'goblin', name: '哥布林', layer: 'objects', key: 'G' },
     { id: 'dragon', name: '火龍', layer: 'objects', key: 'D' },
+    { id: 'mirror', name: '鏡子', layer: 'objects', key: 'R' },
     { id: '#', name: '牆壁', layer: 'objects', key: '5' },
     { id: 'T', name: '樹叢', layer: 'objects', key: '6' },
     { id: '~', name: '水', layer: 'floor', key: 'S' },
@@ -30,6 +31,7 @@
   const ERASE_REACH = 0.2; // 清除時，離柵欄多近（格）算是點到柵欄
   const ERASER = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M12 62 54 16l34 30-42 44H30z" fill="#f4a7a0"/><path d="M12 62 33 39l34 30-21 21H30z" fill="#fff" stroke="#8a5a55" stroke-width="4"/></svg>';
   const DIR_NAMES = { up: '上', down: '下', left: '左', right: '右' };
+  const MIRROR_NAMES = { q: '左上', e: '右上', x: '右下', z: '左下' };
   const SIDES = { top: '上', bottom: '下', left: '左', right: '右' };
 
   const board = $('edit-board');
@@ -37,6 +39,7 @@
   let tool = '#';
   let color = 'r';
   let facing = '>'; // 接下來放置的火龍面向
+  let mirror = 'e'; // 接下來放置的鏡子朝向
   let undoStack = [];
   let redoStack = [];
   let cursor = null; // 滑鼠或鍵盤所在的格子
@@ -120,9 +123,9 @@
     return E.place(lv, x, y, TOOLS.find((t) => t.id === tool).layer, charOf(tool));
   }
 
-  /** 工具目前會放下的符號；壓力板、門和火龍要看選了哪個顏色或面向。 */
+  /** 工具目前會放下的符號；壓力板、門、火龍和鏡子要看選了哪個顏色或面向。 */
   function charOf(id) {
-    return { plate: color, door: color.toUpperCase(), goblin: 'g', dragon: facing }[id] || id;
+    return { plate: color, door: color.toUpperCase(), goblin: 'g', dragon: facing, mirror }[id] || id;
   }
 
   // ---------- 畫面 ----------
@@ -162,7 +165,8 @@
   }
 
   function drawBoard() {
-    B.draw(board, level(), E.start(level()), { showFire: true });
+    const state = E.start(level());
+    B.draw(board, level(), state, { showFire: true, guides: E.reflections(level(), state) });
     drawCursor();
   }
 
@@ -183,6 +187,8 @@
         t.layer ? B.icon(t.layer, charOf(t.id)) : t.id === 'fence' ? B.FENCE_ICON : ERASER}<span>${t.name}</span><kbd>${t.key}</kbd></button>`).join('');
     $('facings').innerHTML = Object.entries(E.DRAGONS).map(([ch, dir]) =>
       `<button type="button" data-facing="${ch}" aria-pressed="${ch === facing}" aria-label="面向${DIR_NAMES[dir]}" title="面向${DIR_NAMES[dir]}">${B.icon('objects', ch)}</button>`).join('');
+    $('mirrors').innerHTML = Object.entries(MIRROR_NAMES).map(([ch, name]) =>
+      `<button type="button" data-mirror="${ch}" aria-pressed="${ch === mirror}" aria-label="朝${name}" title="朝${name}">${B.icon('objects', ch)}</button>`).join('');
     $('colors').innerHTML = E.COLORS.map((c) =>
       `<button type="button" data-color="${c}" aria-pressed="${c === color}" aria-label="${E.COLOR_NAMES[c]}色" title="${E.COLOR_NAMES[c]}色">${B.icon('floor', c)}</button>`).join('');
   }
@@ -202,6 +208,11 @@
   function pickFacing(ch) {
     facing = ch;
     pickTool('dragon');
+  }
+
+  function pickMirror(ch) {
+    mirror = ch;
+    pickTool('mirror');
   }
 
   // ---------- 滑鼠與觸控 ----------
@@ -310,6 +321,7 @@
     if (picked?.id === 'dragon' && tool === 'dragon') { // 再按一次 D：順時針轉向
       return pickFacing({ '^': '>', '>': 'v', v: '<', '<': '^' }[facing]);
     }
+    if (picked?.id === 'mirror' && tool === 'mirror') return pickMirror({ q: 'e', e: 'x', x: 'z', z: 'q' }[mirror]);
     if (picked) return pickTool(picked.id);
     if (e.code === 'KeyC') return pickColor(E.COLORS[(E.COLORS.indexOf(color) + 1) % E.COLORS.length]);
     if (e.code === 'KeyP') return root.App.setMode('play');
@@ -348,6 +360,10 @@
   $('facings').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (b) pickFacing(b.dataset.facing);
+  });
+  $('mirrors').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) pickMirror(b.dataset.mirror);
   });
   $('undo').onclick = undo;
   $('redo').onclick = redo;
