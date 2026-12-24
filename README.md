@@ -10,6 +10,13 @@
 - **試玩**：操作英雄測試關卡，不會改到設計內容。
 - **線上關卡**：玩其他人發布的關卡，或發布自己的。分成主線、社群題庫和 AI 題庫。需要部署成網站才能用，見下方「線上版」。
 
+### 安裝成應用程式
+
+線上版可以裝到手機或電腦，有自己的圖示，開啟時沒有網址列。仍然需要連網，每次開啟都是最新版。
+
+- **Android、電腦版 Chrome 或 Edge**：瀏覽器選單裡的「安裝」或「新增至主畫面」。
+- **iPhone**：Safari 的「分享」→「加入主畫面」。主畫面版的資料和 Safari 分開存，自己的關卡、通關紀錄和作者金鑰不會帶過去。
+
 ## 規則
 
 | 項目 | 行為 |
@@ -131,6 +138,7 @@ npx wrangler d1 execute DB --remote --command "DELETE FROM levels WHERE id = '�
 - `js/records.js`：直播紀錄的列表與管理
 - `ai.txt`：給 AI 看的出題說明；改規則時要一起更新
 - `play.txt`：給 AI 看的遊玩說明，規則的部分直接引用 `ai.txt`
+- `manifest.webmanifest`、`icons/`：安裝成應用程式的名稱與圖示
 - `worker/index.mjs`：線上關卡的 API 與通關驗證
 - `worker/rooms.mjs`：AI 遊玩的房間
 - `worker/records.mjs`：直播紀錄的查詢

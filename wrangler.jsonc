@@ -3,7 +3,7 @@
   "name": "puzzle-maker",
   "main": "worker/index.mjs",
   "compatibility_date": "2026-12-01",
-  // 網站檔案就在專案根目錄；.assetsignore 只放行 index.html、css、js
+  // 網站檔案就在專案根目錄；.assetsignore 只放行網站要用的檔案
   "assets": { "directory": ".", "run_worker_first": ["/api/*"] },
   // 沒有寫 database_id：第一次部署時 wrangler 會依名稱自動建立資料庫
   "d1_databases": [
