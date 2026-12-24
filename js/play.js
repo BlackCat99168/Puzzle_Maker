@@ -33,8 +33,8 @@
   let images = []; // 現在鏡子會反射的東西，格式見 E.reflections
 
   const now = () => history[history.length - 1];
-  /** 變成水晶的英雄還在名單上，但不能操作。 */
-  const canAct = (hero) => now().pieces.some((p) => p.form === hero && p.alive);
+  /** 只有英雄能操作；變成水晶的英雄還在名單上，但不能操作。 */
+  const canAct = (hero) => E.isHero(hero) && now().pieces.some((p) => p.form === hero && p.alive);
   const heroes = () => [...new Set(now().pieces.filter((p) => E.isHero(p.ch)).map((p) => p.ch))].sort();
 
   /** 這一輪走過的步驟：從最後一次重新開始算起。 */
