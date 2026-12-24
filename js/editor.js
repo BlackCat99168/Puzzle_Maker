@@ -50,14 +50,20 @@
 
   /**
    * 只存在這個瀏覽器、不屬於關卡格式的資料：
-   * onlineId 是線上的編號，category 是所在的題庫，proof 是匯入時附的通關步驟，maker 是匯入時附的作者。
+   * onlineId 是線上的編號，category 是所在的題庫，proof 是匯入時附的通關步驟，maker 是匯入時附的作者，
+   * difficulty 是作者填的難度。
    */
-  function plain({ onlineId: _, category: _c, proof: _p, maker: _m, ...lv }) {
+  function plain({ onlineId: _, category: _c, proof: _p, maker: _m, difficulty: _d, ...lv }) {
     return lv;
   }
   function withExtras(lv, extras) {
     const texts = ['onlineId', 'category', 'proof', 'maker'].filter((k) => typeof extras[k] === 'string');
-    return { ...plain(lv), ...Object.fromEntries(texts.map((k) => [k, extras[k]])) };
+    const { difficulty } = extras;
+    return {
+      ...plain(lv),
+      ...Object.fromEntries(texts.map((k) => [k, extras[k]])),
+      ...([1, 2, 3, 4, 5].includes(difficulty) && { difficulty }),
+    };
   }
 
   // ---------- 儲存 ----------
@@ -436,13 +442,13 @@
   function publishProof() {
     const { proof, ...lv } = level();
     if (E.check(lv).some((i) => i.level === 'error') || E.checkProof(lv, proof)) return false;
-    root.Online.publish(lv, proof);
+    root.Online.publish(lv, proof, true);
     return true;
   }
 
   /** 剛發布的就是目前的關卡。復原紀錄也要記住編號，復原之後才還是同一個線上關卡。 */
-  function published(id, name, category) {
-    const link = (l) => ({ ...l, onlineId: id, category });
+  function published(id, name, category, difficulty) {
+    const link = (l) => withExtras(l, { ...l, onlineId: id, category, difficulty });
     store.levels[store.current] = { ...link(level()), name };
     undoStack = undoStack.map(link);
     redoStack = redoStack.map(link);
@@ -457,20 +463,25 @@
     save();
   }
 
-  /** 線上關卡改名後，原稿也跟著改，之後更新才不會又變回舊名稱。原稿已經另外取名的就不動。 */
-  function renamed(id, from, to) {
-    const apply = (l) => (l.onlineId === id && l.name === from ? { ...l, name: to } : l);
+  /** 線上關卡改了名稱或難度後，原稿也跟著改，之後更新才不會又變回舊的。原稿已經另外取名的，名稱就不動。 */
+  function renamed(id, from, to, difficulty) {
+    const apply = (l) => (l.onlineId === id ? withExtras({ ...l, name: l.name === from ? to : l.name }, { ...l, difficulty }) : l);
     store.levels = store.levels.map(apply);
     undoStack = undoStack.map(apply);
     redoStack = redoStack.map(apply);
     save();
   }
 
+  /** 線上的這個版本是不是用匯入的步驟發布的；原稿已經不在時無法得知，當作不是。 */
+  function importedOnline(item) {
+    return store.levels.some((l) => l.onlineId === item.id && l.proof && !E.checkProof(item.level, l.proof));
+  }
+
   /** 修改自己的線上關卡：這個瀏覽器還有原稿就開原稿，沒有才從線上複製一份。 */
   function openOnline(item) {
     const index = store.levels.findIndex((l) => l.onlineId === item.id);
     if (index >= 0) openLevel(index);
-    else addLevel(withExtras(item.level, { onlineId: item.id, category: item.category }));
+    else addLevel(withExtras(item.level, { onlineId: item.id, category: item.category, difficulty: item.difficulty }));
   }
 
   const embedded = root.top !== root; // 嵌在別的頁面時，瀏覽器會擋下載
@@ -503,7 +514,7 @@
     });
   };
 
-  /** 內容可以是單純的地圖，或附有證明的 { level, moves, author, category }。證明過不了就丟出錯誤。 */
+  /** 內容可以是單純的地圖，或附有證明的 { level, moves, author, category, difficulty }。證明過不了就丟出錯誤。 */
   function readImport(text) {
     let data;
     try {
@@ -519,13 +530,13 @@
     if (data.moves === undefined) return { level: next };
     const problem = E.check(next).find((i) => i.level === 'error')?.text || E.checkProof(next, data.moves);
     if (problem) throw new Error(`${problem}（只想匯入地圖的話，請刪掉 moves。）`);
-    return { level: next, moves: data.moves, author: data.author, category: data.category === 'ai' ? 'ai' : undefined };
+    return { level: next, moves: data.moves, author: data.author, category: data.category === 'ai' ? 'ai' : undefined, difficulty: data.difficulty };
   }
 
   function importText(text) {
     try {
-      const { level: next, moves, author, category } = readImport(text);
-      addLevel(withExtras(next, { proof: moves, maker: author, category }));
+      const { level: next, moves, author, category, difficulty } = readImport(text);
+      addLevel(withExtras(next, { proof: moves, maker: author, category, difficulty }));
       $('dialog').close();
       if (moves === undefined) return root.App.toast('已匯入為新關卡。');
       root.App.toast(`證明通過，共 ${moves.length / 2} 步，已匯入為新關卡。`);
@@ -549,5 +560,5 @@
     e.target.value = '';
   };
 
-  root.Editor = { level, onKey, render, openDialog, published, unlink, renamed, openOnline, init() { renderTools(); render(); } };
+  root.Editor = { level, onKey, render, openDialog, published, unlink, renamed, importedOnline, openOnline, init() { renderTools(); render(); } };
 })(self);

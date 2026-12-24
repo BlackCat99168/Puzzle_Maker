@@ -66,6 +66,40 @@
   const clean = (item) => ({ ...item, level: E.parseLevel(item.level) });
   const linkTo = (id) => `${location.origin}${location.pathname}#level=${id}`;
 
+  // ---------- 難度與通關標示 ----------
+
+  const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
+
+  /** 在對話框裡放一排可以點的星星；get 沒選時是 null。 */
+  function starPicker(box) {
+    const group = `${box.id}-value`;
+    box.classList.add('stars');
+    box.append(...[0, 1, 2, 3, 4, 5].map((n) => {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      const text = document.createElement('span');
+      Object.assign(input, { type: 'radio', name: group, value: n });
+      input.setAttribute('aria-label', n ? `${n} 顆星` : '不填難度');
+      text.textContent = n ? '★' : '不填';
+      label.append(input, text);
+      return label;
+    }));
+    const inputs = [...box.querySelectorAll('input')];
+    return {
+      get: () => Number(inputs.find((i) => i.checked).value) || null,
+      set: (n) => { inputs[n || 0].checked = true; },
+    };
+  }
+  const publishStars = starPicker($('publish-difficulty'));
+  const renameStars = starPicker($('level-rename-difficulty'));
+
+  /**
+   * 這個瀏覽器的使用者親手通關過這一關嗎？自己發布的一定通關過，除非是用匯入的步驟發布。
+   * 開始記錄之前發布的關卡沒有紀錄，就從題庫和原稿判斷。
+   */
+  const cleared = (item) => root.Cleared.get(item.level)
+    ?? (item.mine && item.category !== 'ai' && !root.Editor.importedOnline(item));
+
   // ---------- 列表 ----------
 
   function button(text, action, className = '') {
@@ -87,12 +121,28 @@
     name.textContent = item.level.name;
     const info = document.createElement('span');
     info.textContent = `${tab === 'mine' ? `${CATEGORIES[item.category]}・` : ''}${item.author}・${new Date(item.createdAt).toLocaleDateString('zh-TW')}`;
-    open.append(map, name, info);
+    open.append(map, name);
+    if (item.difficulty) {
+      const rating = document.createElement('span');
+      rating.className = 'rating';
+      rating.textContent = stars(item.difficulty);
+      rating.setAttribute('role', 'img');
+      rating.setAttribute('aria-label', `難度 ${item.difficulty} 顆星`);
+      open.append(rating);
+    }
+    open.append(info);
+    if (cleared(item)) {
+      open.classList.add('cleared');
+      const mark = document.createElement('span');
+      mark.className = 'mark';
+      mark.textContent = '✓ 已通關';
+      open.append(mark);
+    }
     li.append(open);
     if (item.mine) {
       const row = document.createElement('div');
       row.className = 'row';
-      row.append(button('修改', () => edit(item)), button('重新命名', () => rename(item, li)), button('刪除', () => remove(item)));
+      row.append(button('修改', () => edit(item)), button('名稱與難度', () => rename(item, li)), button('刪除', () => remove(item)));
       li.append(row);
     }
     return li;
@@ -147,13 +197,14 @@
     root.App.toast('修改後按「發布」，再通關一次就會更新線上版本。');
   }
 
-  // ---------- 重新命名 ----------
+  // ---------- 改名稱與難度 ----------
 
   let renaming = null; // { item, li }
 
   function rename(item, li) {
     renaming = { item, li };
     $('level-rename-name').value = item.level.name;
+    renameStars.set(item.difficulty);
     $('level-rename-error').textContent = '';
     $('level-rename').showModal();
     $('level-rename-name').select();
@@ -165,11 +216,11 @@
     $('level-rename-ok').disabled = true;
     $('level-rename-error').textContent = '';
     try {
-      const { name } = await api('PATCH', `/${item.id}`, { name: $('level-rename-name').value });
-      root.Editor.renamed(item.id, item.level.name, name);
-      li.replaceWith(card({ ...item, level: { ...item.level, name } })); // 只換這一張，不用重新載入整個列表
+      const { name, difficulty } = await api('PATCH', `/${item.id}`, { name: $('level-rename-name').value, difficulty: renameStars.get() });
+      root.Editor.renamed(item.id, item.level.name, name, difficulty);
+      li.replaceWith(card({ ...item, difficulty, level: { ...item.level, name } })); // 只換這一張，不用重新載入整個列表
       $('level-rename').close();
-      root.App.toast('已重新命名。');
+      root.App.toast('已儲存名稱與難度。');
     } catch (err) {
       $('level-rename-error').textContent = err.message;
     } finally {
@@ -202,12 +253,12 @@
 
   // ---------- 發布 ----------
 
-  let entry = null; // 等著發布的 { level, moves }
+  let entry = null; // 等著發布的 { level, moves, imported }
 
-  /** 剛通關的設計可以發布；moves 是這次通關的紀錄，後端會重播一次。 */
-  function publish(level, moves) {
+  /** 剛通關的設計可以發布；moves 是這次通關的紀錄，後端會重播一次。imported 表示步驟是匯入的，不是親手走的。 */
+  function publish(level, moves, imported = false) {
     if (moves.length > E.MAX_MOVES * 2) return root.App.toast(`這次走了超過 ${E.MAX_MOVES} 步，請用更少的步數通關再發布。`);
-    entry = { level, moves };
+    entry = { level, moves, imported };
     $('publish-title').textContent = level.onlineId ? '更新線上關卡' : '發布關卡';
     $('publish-ok').textContent = level.onlineId ? '更新' : '發布';
     $('publish-name').value = level.name;
@@ -215,6 +266,7 @@
     $('publish-main').checked = level.category === 'main';
     $('publish-ai').checked = level.category === 'ai';
     $('publish-key').value = '';
+    publishStars.set(level.difficulty);
     showKey();
     $('publish-error').textContent = '';
     $('publish').showModal();
@@ -236,12 +288,13 @@
 
   async function send(e) {
     e.preventDefault();
-    const { moves } = entry;
-    const { onlineId, category: _c, proof: _p, maker, ...level } = entry.level;
+    const { moves, imported } = entry;
+    const { onlineId, category: _c, proof: _p, maker, difficulty: _d, ...level } = entry.level;
     const category = picked();
+    const difficulty = publishStars.get();
     level.name = $('publish-name').value.trim();
     const name = $('publish-author').value.trim();
-    const body = { level, author: name, moves, category, ...(category === 'main' && { mainKey: $('publish-key').value }) };
+    const body = { level, author: name, moves, category, difficulty, ...(category === 'main' && { mainKey: $('publish-key').value }) };
     $('publish-ok').disabled = true;
     $('publish-error').textContent = '';
     try {
@@ -251,7 +304,8 @@
       const { id } = await (onlineId
         ? api('PUT', `/${onlineId}`, body).catch((err) => { if (err.status === 404) return create(); throw err; }) // 線上版已刪除
         : create());
-      root.Editor.published(id, level.name, category);
+      if (imported) root.Cleared.markImported(level);
+      root.Editor.published(id, level.name, category, difficulty);
       $('publish').close();
       tab = category;
       root.App.setMode('online');
@@ -273,5 +327,5 @@
   $('online-more').onclick = () => load(true);
   $('online-retry').onclick = () => load();
 
-  root.Online = { available, OFFLINE, request, saveAuthor, load, openLink, copyLink, publish };
+  root.Online = { available, OFFLINE, request, saveAuthor, load, openLink, copyLink, publish, stars };
 })(self);

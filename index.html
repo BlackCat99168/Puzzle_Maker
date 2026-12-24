@@ -132,7 +132,7 @@
     <h2>線上關卡</h2>
     <div id="online-tabs" class="row" role="group" aria-label="題庫"></div>
   </div>
-  <p class="hint">每一關都附有通關步驟，並經過系統驗證。想讓 AI 出題，請把 <a href="ai.txt" target="_blank">AI 出題說明</a>交給它。</p>
+  <p class="hint">每一關都附有通關步驟，並經過系統驗證。綠框是你在這個瀏覽器通關過的關卡。想讓 AI 出題，請把 <a href="ai.txt" target="_blank">AI 出題說明</a>交給它。</p>
   <ul id="online-levels"></ul>
   <p id="online-status" role="status"></p>
   <button id="online-retry" type="button" hidden>再試一次</button>
@@ -193,8 +193,12 @@
 </dialog>
 <dialog id="level-rename" aria-labelledby="level-rename-title">
   <form id="level-rename-form">
-    <h2 id="level-rename-title">重新命名關卡</h2>
+    <h2 id="level-rename-title">修改名稱與難度</h2>
     <label>關卡名稱<input id="level-rename-name" type="text" maxlength="60" required></label>
+    <fieldset>
+      <legend>難度（可以不填）</legend>
+      <div id="level-rename-difficulty"></div>
+    </fieldset>
     <p id="level-rename-error" class="problem" role="alert"></p>
     <div class="row">
       <button id="level-rename-ok" type="submit" class="main">儲存</button>
@@ -208,12 +212,16 @@
     <label>關卡名稱<input id="publish-name" type="text" maxlength="60" required></label>
     <label>暱稱<input id="publish-author" type="text" maxlength="20" required autocomplete="nickname"></label>
     <fieldset>
+      <legend>難度（可以不填）</legend>
+      <div id="publish-difficulty"></div>
+    </fieldset>
+    <fieldset>
       <legend>預設放進社群題庫，要放到其他題庫請勾選</legend>
       <label class="check"><input id="publish-ai" type="checkbox">AI 題庫（由 AI 出題）</label>
       <label class="check"><input id="publish-main" type="checkbox">主線</label>
       <label id="publish-key-row" hidden>主線密碼<input id="publish-key" type="password" autocomplete="off"></label>
     </fieldset>
-    <p class="hint">關卡名稱和暱稱會公開。只有這個瀏覽器能修改或刪除你發布的關卡，清除瀏覽資料後就無法再修改。</p>
+    <p class="hint">關卡名稱、暱稱和難度會公開。只有這個瀏覽器能修改或刪除你發布的關卡，清除瀏覽資料後就無法再修改。</p>
     <p id="publish-error" class="problem" role="alert"></p>
     <div class="row">
       <button id="publish-ok" type="submit" class="main"></button>
@@ -239,6 +247,7 @@
 
 <script src="js/engine.js"></script>
 <script src="js/game.js"></script>
+<script src="js/cleared.js"></script>
 <script src="js/samples.js"></script>
 <script src="js/board.js"></script>
 <script src="js/editor.js"></script>

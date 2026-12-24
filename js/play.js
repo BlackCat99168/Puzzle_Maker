@@ -46,7 +46,7 @@
     $('play-author').hidden = !online;
     $('play-link').hidden = !online;
     $('play-ai').hidden = !root.Online.available;
-    if (online) $('play-author').textContent = `${online.author} 設計，作者用 ${online.steps} 步通關`;
+    if (online) $('play-author').textContent = `${online.author} 設計，作者用 ${online.steps} 步通關${online.difficulty ? `，難度 ${root.Online.stars(online.difficulty)}` : ''}`;
     board.replaceChildren();
     history = [E.start(level)];
     active = heroes()[0];
@@ -94,6 +94,7 @@
 
   function render(attacks) {
     const state = now();
+    if (state.won && steps().length) root.Cleared.mark(level);
     images = state.won || state.lost ? [] : E.reflections(level, state);
     B.draw(board, level, state, { active, attacks, guides: images });
     $('play-name').textContent = level.name || '未命名關卡';

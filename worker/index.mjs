@@ -3,14 +3,15 @@
  *
  *   GET    /api/levels?category=&mine=1&cursor=  已驗證的關卡；主線照發布順序，其他新的在前
  *   GET    /api/levels/:id
- *   POST   /api/levels                 發布 { level, author, moves, category, mainKey }
+ *   POST   /api/levels                 發布 { level, author, moves, category, mainKey, difficulty }
  *   PUT    /api/levels/:id             更新自己的關卡，一樣要附通關紀錄
- *   PATCH  /api/levels/:id             只改自己關卡的名稱 { name }，地圖沒變，不用再附通關紀錄
+ *   PATCH  /api/levels/:id             只改自己關卡的名稱或難度 { name, difficulty }，地圖沒變，不用再附通關紀錄
  *   DELETE /api/levels/:id
  *
  * 沒有帳號：瀏覽器自己產生一把金鑰放在 X-Author-Key，資料庫只存它的雜湊。
  * 前端回報的「通關」一律不信，這裡會用同一套規則從頭重播。
  * category 是 community（預設）、ai 或 main；放進主線要附上和 MAIN_KEY 相同的 mainKey。
+ * difficulty 是作者填的難度，1 到 5 的整數；可以不填，null 代表清除。更新時沒有這個欄位就維持原樣。
  */
 import E from '../js/engine.js';
 import { Refusal, answer, authorKey, cleanText, json, readBody, sha256 } from './http.mjs';
@@ -28,6 +29,13 @@ function levelName(value) {
   const name = cleanText(value, MAX_NAME);
   if (!name) throw new Refusal(400, '請填寫關卡名稱。');
   return name;
+}
+
+/** 作者填的難度；沒有這個欄位就用 fallback。 */
+function levelDifficulty(value, fallback) {
+  if (value === undefined) return fallback;
+  if (value !== null && !(Number.isInteger(value) && value >= 1 && value <= 5)) throw new Refusal(400, '難度要填 1 到 5 的整數。');
+  return value;
 }
 
 /** 檢查投稿並重播通關紀錄，回傳可以存進資料庫的欄位。 */
@@ -60,7 +68,7 @@ async function pickCategory(env, { category, mainKey }, fallback) {
   return picked;
 }
 
-const COLUMNS = 'seq, id, name, author, author_key, category, map, steps, created_at, updated_at';
+const COLUMNS = 'seq, id, name, author, author_key, category, map, steps, difficulty, created_at, updated_at';
 
 function present(row, key) {
   return {
@@ -68,6 +76,7 @@ function present(row, key) {
     author: row.author,
     category: row.category,
     steps: row.steps,
+    difficulty: row.difficulty,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     mine: key !== null && row.author_key === key,
@@ -143,29 +152,36 @@ async function route(request, env) {
 
   const body = await readBody(request);
   if (action === 'PATCH one') {
-    const name = levelName(body.name);
-    await findMine(env, id, key);
-    await env.DB.prepare('UPDATE levels SET name = ?, updated_at = ? WHERE id = ? AND author_key = ?').bind(name, Date.now(), id, key).run();
-    return json({ id, name });
+    // 只給難度時可以不附名稱；兩個都沒有就當成漏填名稱
+    const newName = body.name === undefined && body.difficulty !== undefined ? undefined : levelName(body.name);
+    const newDifficulty = levelDifficulty(body.difficulty);
+    const old = await findMine(env, id, key);
+    const name = newName ?? old.name;
+    const difficulty = newDifficulty === undefined ? old.difficulty : newDifficulty;
+    await env.DB.prepare('UPDATE levels SET name = ?, difficulty = ?, updated_at = ? WHERE id = ? AND author_key = ?').bind(name, difficulty, Date.now(), id, key).run();
+    return json({ id, name, difficulty });
   }
   const entry = await verify(body);
   const now = Date.now();
   if (action === 'PUT one') {
-    const category = await pickCategory(env, body, (await findMine(env, id, key)).category);
+    const old = await findMine(env, id, key);
+    const category = await pickCategory(env, body, old.category);
+    const difficulty = levelDifficulty(body.difficulty, old.difficulty);
     await write(env, [env.DB
-      .prepare('UPDATE levels SET category = ?, name = ?, author = ?, map = ?, map_hash = ?, moves = ?, steps = ?, updated_at = ? WHERE id = ? AND author_key = ?')
-      .bind(category, entry.name, entry.author, entry.map, entry.hash, entry.moves, entry.steps, now, id, key)]);
+      .prepare('UPDATE levels SET category = ?, name = ?, author = ?, map = ?, map_hash = ?, moves = ?, steps = ?, difficulty = ?, updated_at = ? WHERE id = ? AND author_key = ?')
+      .bind(category, entry.name, entry.author, entry.map, entry.hash, entry.moves, entry.steps, difficulty, now, id, key)]);
     return json({ id });
   }
   const category = await pickCategory(env, body, 'community');
+  const difficulty = levelDifficulty(body.difficulty, null);
   const newId = crypto.randomUUID().replaceAll('-', '').slice(0, 12);
   const today = new Date(now).toISOString().slice(0, 10);
   // 兩句在同一個交易裡：額度用完就不會新增，真的新增了才計數
   const [added] = await write(env, [
     env.DB
-      .prepare(`INSERT INTO levels (id, category, name, author, author_key, map, map_hash, moves, steps, created_at, updated_at)
-        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE COALESCE((SELECT published FROM daily WHERE day = ?), 0) < ${DAILY_LIMIT}`)
-      .bind(newId, category, entry.name, entry.author, key, entry.map, entry.hash, entry.moves, entry.steps, now, now, today),
+      .prepare(`INSERT INTO levels (id, category, name, author, author_key, map, map_hash, moves, steps, difficulty, created_at, updated_at)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE COALESCE((SELECT published FROM daily WHERE day = ?), 0) < ${DAILY_LIMIT}`)
+      .bind(newId, category, entry.name, entry.author, key, entry.map, entry.hash, entry.moves, entry.steps, difficulty, now, now, today),
     env.DB
       .prepare('INSERT INTO daily (day, published) SELECT ?, 1 WHERE EXISTS (SELECT 1 FROM levels WHERE id = ?) ON CONFLICT (day) DO UPDATE SET published = published + 1')
       .bind(today, newId),
