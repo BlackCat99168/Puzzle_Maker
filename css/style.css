@@ -4,14 +4,14 @@
   --bg: #fff; --ink: #14302f; --soft: #56706e; --panel: #e4f2ee; --line: #b4d3cc;
   --accent: #0c7a70; --on-accent: #fff; --bad: #b3261e; --warn: #8a5a00;
   --tile: #f6fbf9; --tile-odd: #ecf5f2; --grid: #bcd8d2;
-  --clear: #15802f; --star: #a05f00;
+  --clear: #15802f; --helped: #e0a400; --failed: #c62a20; --star: #a05f00;
 }
 body:is([data-mode="play"], [data-mode="watch"]) {
   color-scheme: dark;
   --bg: #17241f; --ink: #f2f0e2; --soft: #aebdb2; --panel: #24372f; --line: #466054;
   --accent: #f0d58a; --on-accent: #2b2310; --bad: #ffa292;
   --tile: #c9bd9c; --tile-odd: #bfb290; --grid: transparent;
-  --star: #f0d58a;
+  --star: #f0d58a; --clear: #35b558; --failed: #e5493d;
 }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
@@ -116,7 +116,15 @@ body:is([data-mode="play"], [data-mode="watch"]) { display: flex; flex-direction
 #play-board, #watch-board { box-shadow: 0 0 0 8px var(--panel); }
 #play-name { flex: 1; font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #play-link { flex: none; }
-#play-author { grid-area: author; color: var(--soft); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#play-about { grid-area: author; display: flex; align-items: center; gap: 12px; }
+#give-up { flex: none; min-height: 40px; padding-block: 4px; font-size: 14px; }
+#solution { grid-area: moves; display: none; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.solving #solution { display: flex; }
+.solving :is(#heroes, .moves, #give-up, #play-link, #play-ai), .solving > .hint { display: none !important; }
+#play-board[data-result="cleared"] { box-shadow: 0 0 0 6px var(--clear); }
+#play-board[data-result="helped"] { box-shadow: 0 0 0 6px var(--helped); }
+#play-board[data-result="failed"] { box-shadow: 0 0 0 6px var(--failed); }
+#play-author { flex: 1; color: var(--soft); font-size: 14px; line-height: 1.4; max-height: 2.8em; overflow: hidden; overflow-wrap: anywhere; }
 #steps { flex: none; color: var(--soft); font-variant-numeric: tabular-nums; }
 #heroes { grid-area: heroes; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 88px); gap: 6px; justify-content: center; }
 #heroes button { display: grid; justify-items: center; padding: 4px 0; font-size: 14px; line-height: 1.3; white-space: nowrap; }
@@ -205,7 +213,11 @@ body:is([data-mode="play"], [data-mode="watch"]) #toast { bottom: auto; top: 72p
 #online-levels svg { width: 100%; height: 170px; margin-bottom: 6px; }
 #online-levels strong, #online-levels .open span { overflow-wrap: anywhere; }
 #online-levels .open span { color: var(--soft); font-size: 14px; }
-#online-levels .open.cleared { border: 3px solid var(--clear); padding: 8.5px; } /* 框變粗，內距補回來，卡片大小才不變 */
+#online-levels .open[data-result] { border: 3px solid var(--clear); padding: 8.5px; } /* 框變粗，內距補回來，卡片大小才不變 */
+#online-levels .open[data-result="helped"] { border-color: var(--helped); }
+#online-levels .open[data-result="failed"] { border-color: var(--failed); }
+#online-levels .open[data-result="helped"] .mark { color: var(--warn); }
+#online-levels .open[data-result="failed"] .mark { color: var(--bad); }
 #online-levels .open .mark { color: var(--clear); font-weight: 700; }
 #online-levels .open .rating { color: var(--star); font-size: 16px; letter-spacing: 1px; }
 #online-levels .row { gap: 6px; }

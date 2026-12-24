@@ -221,3 +221,15 @@ test('作者可以補填難度，不用重新通關', async () => {
   assert.equal((await call('PATCH', `/${id}`, { difficulty: null })).difficulty, null);
   assert.equal((await call('GET', `/${id}`)).level.name, '只改名稱');
 });
+
+test('解答要另外查，列表和關卡資料都不會透露', async () => {
+  const { id } = await call('POST', '', walk(3));
+  const res = await call('GET', `/${id}/solution`, undefined, null);
+  assert.deepEqual(res, { status: 200, moves: '1r1r1r' });
+  assert.equal('moves' in await call('GET', `/${id}`), false);
+  await call('PUT', `/${id}`, walk(4));
+  assert.equal((await call('GET', `/${id}/solution`)).moves, '1r1r1r1r', '更新關卡後是新的解答');
+  assert.equal((await call('GET', '/nope/solution')).status, 404);
+  assert.equal((await call('DELETE', `/${id}/solution`)).status, 405);
+  assert.equal((await call('GET', `/${id}`)).status, 200);
+});

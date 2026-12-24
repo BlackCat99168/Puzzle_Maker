@@ -3,6 +3,7 @@
  *
  *   GET    /api/levels?category=&mine=1&cursor=  已驗證的關卡；主線照發布順序，其他新的在前
  *   GET    /api/levels/:id
+ *   GET    /api/levels/:id/solution    作者的通關步驟 { moves }；其他 API 都不會透露解法
  *   POST   /api/levels                 發布 { level, author, moves, category, mainKey, difficulty }
  *   PUT    /api/levels/:id             更新自己的關卡，一樣要附通關紀錄
  *   PATCH  /api/levels/:id             只改自己關卡的名稱或難度 { name, difficulty }，地圖沒變，不用再附通關紀錄
@@ -127,16 +128,21 @@ async function list(env, url, key) {
 
 async function route(request, env) {
   const url = new URL(request.url);
-  const match = /^\/api\/levels(?:\/([\w-]{1,40}))?$/.exec(url.pathname);
+  const match = /^\/api\/levels(?:\/([\w-]{1,40})(\/solution)?)?$/.exec(url.pathname);
   if (!match) throw new Refusal(404, '沒有這個網址。');
   const id = match[1];
-  const action = `${request.method} ${id ? 'one' : 'all'}`;
+  const action = `${request.method} ${match[2] ? 'solution' : id ? 'one' : 'all'}`;
 
   if (action === 'GET all') return list(env, url, await authorKey(request, false));
   if (action === 'GET one') {
     const row = await find(env, id);
     if (!row) throw new Refusal(404, '找不到這個關卡，可能已經被刪除了。');
     return json(present(row, await authorKey(request, false)));
+  }
+  if (action === 'GET solution') {
+    const row = await env.DB.prepare('SELECT moves FROM levels WHERE id = ?').bind(id).first();
+    if (!row) throw new Refusal(404, '找不到這個關卡，可能已經被刪除了。');
+    return json({ moves: row.moves });
   }
   if (!['POST all', 'PUT one', 'PATCH one', 'DELETE one'].includes(action)) throw new Refusal(405, '不支援這個操作。');
 

@@ -76,7 +76,10 @@
     <button id="play-ai" type="button" hidden>讓 AI 玩</button>
     <span id="steps" aria-live="polite"></span>
   </div>
-  <p id="play-author" hidden></p>
+  <div id="play-about" hidden>
+    <p id="play-author"></p>
+    <button id="give-up" type="button">放棄，查看解答</button>
+  </div>
   <div class="frame">
     <svg id="play-board" class="board" role="img" aria-label="試玩棋盤"></svg>
     <div id="result" role="status" hidden>
@@ -98,6 +101,12 @@
       <button id="restart" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-5l2 2M19 4v5h-5"/></svg>重新開始</button>
       <button id="interact" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M20 9V4h-5M20 4l-6 6M4 12v8h8"/></svg>互動</button>
     </div>
+  </div>
+  <div id="solution">
+    <button id="solution-prev" type="button">上一步</button>
+    <button id="solution-play" type="button" class="main"></button>
+    <button id="solution-next" type="button">下一步</button>
+    <button id="solution-close" type="button">自己玩</button>
   </div>
   <p class="hint">方向鍵或 WASD 移動，1–6 或 Tab 換英雄，E 互動，Z 回到上一步，R 重新開始，Esc 離開。</p>
 </main>
@@ -132,7 +141,7 @@
     <h2>線上關卡</h2>
     <div id="online-tabs" class="row" role="group" aria-label="題庫"></div>
   </div>
-  <p class="hint">每一關都附有通關步驟，並經過系統驗證。綠框是你在這個瀏覽器通關過的關卡。想讓 AI 出題，請把 <a href="ai.txt" target="_blank">AI 出題說明</a>交給它。</p>
+  <p class="hint">每一關都附有通關步驟，並經過系統驗證。綠框是你在這個瀏覽器通關過的，黃框是看過解答才通關的，紅框是看了解答還沒通關的。想讓 AI 出題，請把 <a href="ai.txt" target="_blank">AI 出題說明</a>交給它。</p>
   <ul id="online-levels"></ul>
   <p id="online-status" role="status"></p>
   <button id="online-retry" type="button" hidden>再試一次</button>
