@@ -60,13 +60,18 @@
 
   // ---------- 解答 ----------
 
-  /** 播放作者的通關步驟。history 只放到目前這一步，所以畫面和自己玩的時候共用。 */
-  function showSolution(item, moves) {
+  const SOLVERS = { author: '作者', player: '玩家', ai: 'AI 直播' };
+
+  /** 播放目前最短的解。history 只放到目前這一步，所以畫面和自己玩的時候共用。 */
+  function showSolution(item, { moves, by }) {
     if (online !== item || $('play').hidden) return; // 等待時已經離開這一關
     const game = G.create(level);
     for (let i = 0; i < moves.length; i += 2) G.act(game, moves.slice(i, i + 2));
     closeSolution();
     solution = { frames: game.states.map((s, i) => (i ? { ...s, by: game.moves[i - 1] } : s)), timer: 0 };
+    const length = game.moves.length;
+    $('play-author').textContent = by === 'author'
+      ? `目前最短的解是作者的 ${length} 步` : `目前最短的解是${SOLVERS[by]}的 ${length} 步，作者用 ${item.steps} 步`;
     $('play').classList.add('solving');
     history = [solution.frames[0]];
     toggleSolution();
@@ -130,15 +135,19 @@
   function go(dir) {
     const next = E.move(level, now(), active, dir);
     if (!next) return;
-    history.push({ ...next, by: E.encodeMove(active, dir) });
-    render(next.attacks);
+    advance(next, E.encodeMove(active, dir));
   }
 
   function interact() {
     const next = E.interact(level, now(), images);
     if (!next) return;
-    history.push({ ...next, by: E.INTERACT });
+    advance(next, E.INTERACT);
+  }
+
+  function advance(next, by) {
+    history.push({ ...next, by });
     render(next.attacks);
+    if (next.won && online) root.Online.submit(online, steps().join(''));
   }
 
   function select(hero) {
@@ -236,7 +245,7 @@
   $('play-link').onclick = () => root.Online.copyLink(online.id);
   $('give-up').onclick = () => {
     const item = online;
-    root.Online.giveUp(item, (moves) => showSolution(item, moves));
+    root.Online.giveUp(item, (solution) => showSolution(item, solution));
   };
   $('solution-prev').onclick = () => seek(-1);
   $('solution-next').onclick = () => seek(1);

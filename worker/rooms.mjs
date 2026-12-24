@@ -13,6 +13,7 @@ import E from '../js/engine.js';
 import G from '../js/game.js';
 import { Refusal, answer, authorKey, cleanText, json, readBody, sha256 } from './http.mjs';
 import { KEEP, listRecords } from './records.mjs';
+import { submitRoom } from './solutions.mjs';
 
 const DAILY_ROOMS = 100; // 全站每天最多開幾個房間，保護和網站共用的免費額度
 const MAX_ACTIONS = 500; // 一個房間最多操作幾次，復原和重新開始也算
@@ -196,6 +197,9 @@ export class Room {
     const view = this.view();
     if (['won', 'ended'].includes(view.status)) await this.sync();
     else this.syncLater();
+    if (view.status === 'won' && this.room.id) {
+      await submitRoom(this.env, this.room.id, this.game.moves).catch((err) => console.error(err)); // 失敗不影響遊戲
+    }
     return json(view);
   }
 

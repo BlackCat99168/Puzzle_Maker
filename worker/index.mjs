@@ -3,7 +3,8 @@
  *
  *   GET    /api/levels?category=&mine=1&cursor=  已驗證的關卡；主線照發布順序，其他新的在前
  *   GET    /api/levels/:id
- *   GET    /api/levels/:id/solution    作者的通關步驟 { moves }；其他 API 都不會透露解法
+ *   GET    /api/levels/:id/solution    知道的解，最短的在前；其他 API 都不會透露解法
+ *   POST   /api/levels/:id/solution    玩家通關的步驟 { moves }，驗證後比較短才會留下；不用金鑰
  *   POST   /api/levels                 發布 { level, author, moves, category, mainKey, difficulty }
  *   PUT    /api/levels/:id             更新自己的關卡，一樣要附通關紀錄
  *   PATCH  /api/levels/:id             只改自己關卡的名稱或難度 { name, difficulty }，地圖沒變，不用再附通關紀錄
@@ -17,6 +18,7 @@
 import E from '../js/engine.js';
 import { Refusal, answer, authorKey, cleanText, json, readBody, sha256 } from './http.mjs';
 import { Room, routeRooms } from './rooms.mjs';
+import { listSolutions, submitSolution } from './solutions.mjs';
 
 export { Room };
 
@@ -69,7 +71,7 @@ async function pickCategory(env, { category, mainKey }, fallback) {
   return picked;
 }
 
-const COLUMNS = 'seq, id, name, author, author_key, category, map, steps, difficulty, created_at, updated_at';
+const COLUMNS = 'seq, id, name, author, author_key, category, map, steps, best_steps, difficulty, created_at, updated_at';
 
 function present(row, key) {
   return {
@@ -77,6 +79,7 @@ function present(row, key) {
     author: row.author,
     category: row.category,
     steps: row.steps,
+    bestSteps: row.best_steps ?? row.steps,
     difficulty: row.difficulty,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -139,15 +142,12 @@ async function route(request, env) {
     if (!row) throw new Refusal(404, '找不到這個關卡，可能已經被刪除了。');
     return json(present(row, await authorKey(request, false)));
   }
-  if (action === 'GET solution') {
-    const row = await env.DB.prepare('SELECT moves FROM levels WHERE id = ?').bind(id).first();
-    if (!row) throw new Refusal(404, '找不到這個關卡，可能已經被刪除了。');
-    return json({ moves: row.moves });
-  }
-  if (!['POST all', 'PUT one', 'PATCH one', 'DELETE one'].includes(action)) throw new Refusal(405, '不支援這個操作。');
+  if (action === 'GET solution') return listSolutions(env, id);
+  if (!['POST all', 'POST solution', 'PUT one', 'PATCH one', 'DELETE one'].includes(action)) throw new Refusal(405, '不支援這個操作。');
 
   const { success } = await env.WRITE_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
   if (!success) throw new Refusal(429, '操作太頻繁了，請過一分鐘再試。');
+  if (action === 'POST solution') return submitSolution(env, id, await readBody(request));
   const key = await authorKey(request, true);
 
   if (action === 'DELETE one') {
@@ -173,8 +173,11 @@ async function route(request, env) {
     const old = await findMine(env, id, key);
     const category = await pickCategory(env, body, old.category);
     const difficulty = levelDifficulty(body.difficulty, old.difficulty);
+    // 地圖改了，或作者這次走得一樣短，就清掉之前比較短的解
+    const keep = (column) => `${column} = CASE WHEN map_hash = ?5 AND best_steps < ?7 THEN ${column} END`;
     await write(env, [env.DB
-      .prepare('UPDATE levels SET category = ?, name = ?, author = ?, map = ?, map_hash = ?, moves = ?, steps = ?, difficulty = ?, updated_at = ? WHERE id = ? AND author_key = ?')
+      .prepare(`UPDATE levels SET category = ?1, name = ?2, author = ?3, map = ?4, map_hash = ?5, moves = ?6, steps = ?7, difficulty = ?8, updated_at = ?9,
+        ${['best_moves', 'best_steps', 'best_by'].map(keep).join(', ')} WHERE id = ?10 AND author_key = ?11`)
       .bind(category, entry.name, entry.author, entry.map, entry.hash, entry.moves, entry.steps, difficulty, now, id, key)]);
     return json({ id });
   }
