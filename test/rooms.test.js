@@ -17,7 +17,7 @@ test.before(async () => {
   server = createTestHarness({ workers: [{ configPath: path.join(__dirname, '../wrangler.jsonc') }] });
   ({ url } = await server.listen());
   db = (await server.getWorker('puzzle-maker').getEnv()).DB;
-  for (const file of ['0003_rooms.sql', '0004_room_records.sql']) {
+  for (const file of fs.readdirSync(path.join(__dirname, '../migrations')).sort()) {
     const sql = fs.readFileSync(path.join(__dirname, '../migrations', file), 'utf8').replace(/--.*$/gm, '');
     for (const s of sql.split(';').filter((x) => x.trim())) await db.prepare(s).run();
   }
@@ -258,4 +258,20 @@ test('休眠後醒來會接著玩，操作次數用完就結束，列表最多�
   assert.deepEqual([old.alarms, old.writes], [[], []]);
   await old.wake().alarm();
   assert.equal(old.saved.size, 0);
+});
+
+test('公開的 AI 直播走出更短的解，會成為那一關的解答', async () => {
+  const map = level(['1...'], ['...*']);
+  const levels = async (method, route, body) => (await fetch(new URL(`/api/levels${route}`, url), { method, headers: as(OWNER), body: body && JSON.stringify(body) })).json();
+  const { id } = await levels('POST', '', { level: map, author: '小明', moves: '1r1l1r1r1r' });
+  const play = async (moves, options) => {
+    const room = await open(map, options);
+    let last;
+    for (const move of moves) last = await room.play(move);
+    assert.equal(last.status, 'won');
+  };
+  await play(['1r', '1r', '1r'], { listed: false });
+  assert.equal((await levels('GET', `/${id}`)).bestSteps, 5, '沒有公開的直播不採用');
+  await play(['1r', '1l', 'undo', '1r', '1r']); // 復原掉的不算
+  assert.deepEqual((await levels('GET', `/${id}/solution`)).solutions[0], { moves: '1r1r1r', by: 'ai' });
 });

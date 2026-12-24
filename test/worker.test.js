@@ -221,3 +221,49 @@ test('作者可以補填難度，不用重新通關', async () => {
   assert.equal((await call('PATCH', `/${id}`, { difficulty: null })).difficulty, null);
   assert.equal((await call('GET', `/${id}`)).level.name, '只改名稱');
 });
+
+const solutions = async (id) => (await call('GET', `/${id}/solution`, undefined, null)).solutions;
+/** 作者繞了一圈才通關，最短是 n 步。 */
+const detour = (n) => ({ ...walk(n), moves: `1r1l${'1r'.repeat(n)}` });
+const submit = (id, moves) => call('POST', `/${id}/solution`, { moves }, null);
+
+test('解答要另外查，列表和關卡資料都不會透露', async () => {
+  const { id } = await call('POST', '', detour(3));
+  await submit(id, '1r1r1r');
+  assert.deepEqual(await solutions(id), [{ moves: '1r1r1r', by: 'player' }, { moves: '1r1l1r1r1r', by: 'author' }]);
+  for (const url of ['', `/${id}`]) assert.equal(JSON.stringify(await call('GET', url)).includes('1r1r'), false);
+  assert.equal((await call('GET', '/nope/solution')).status, 404);
+  assert.equal((await call('DELETE', `/${id}/solution`)).status, 405);
+  assert.equal((await call('GET', `/${id}`)).status, 200);
+});
+
+test('比較短而且真的通關的解才會留下', async () => {
+  const { id } = await call('POST', '', detour(3));
+  assert.equal((await call('GET', `/${id}`)).bestSteps, 5);
+  for (const moves of ['1r1r', '1u1r1r', 'win', '1r1']) assert.equal((await submit(id, moves)).status, 422, moves);
+  for (const moves of ['', 5, null, undefined, ['1r']]) assert.equal((await submit(id, moves)).status, 400);
+  assert.deepEqual(await submit(id, '1r1l1r1r1r'), { status: 200, improved: false, bestSteps: 5 }, '一樣長不算');
+  assert.equal((await solutions(id)).length, 1);
+  assert.deepEqual(await submit(id, '1r1r1r'), { status: 200, improved: true, bestSteps: 3 });
+  assert.deepEqual(await submit(id, '1r1r1r'), { status: 200, improved: false, bestSteps: 3 });
+  const one = await call('GET', `/${id}`);
+  assert.deepEqual([one.steps, one.bestSteps], [5, 3]);
+  assert.equal((await submit('nope', '1r')).status, 404);
+  blocked = true;
+  assert.equal((await submit(id, '1r')).status, 429);
+});
+
+test('作者改了地圖，之前最短的解就作廢', async () => {
+  const { id } = await call('POST', '', detour(3));
+  await submit(id, '1r1r1r');
+  await call('PUT', `/${id}`, { ...detour(3), author: '改名' });
+  await call('PATCH', `/${id}`, { name: '只改名稱' });
+  assert.equal((await call('GET', `/${id}`)).bestSteps, 3, '地圖沒變就留著');
+  await call('PUT', `/${id}`, walk(3));
+  assert.deepEqual(await solutions(id), [{ moves: '1r1r1r', by: 'author' }], '作者走得一樣短');
+  await call('PUT', `/${id}`, detour(3));
+  await submit(id, '1r1r1r');
+  await call('PUT', `/${id}`, detour(4));
+  assert.deepEqual(await solutions(id), [{ moves: '1r1l1r1r1r1r', by: 'author' }]);
+  assert.equal((await call('GET', `/${id}`)).bestSteps, 6);
+});

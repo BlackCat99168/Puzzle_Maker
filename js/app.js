@@ -16,6 +16,7 @@
     mode = next;
     document.body.dataset.mode = mode;
     if (mode !== 'watch') root.Watch.close();
+    if (mode !== 'play') root.Play.pause();
     $('watch').hidden = mode !== 'watch';
     for (const m of ['design', 'play', 'online', 'records']) {
       $(m).hidden = m !== mode;

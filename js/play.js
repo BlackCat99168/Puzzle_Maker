@@ -3,6 +3,7 @@
   'use strict';
   const E = root.HaulingEngine;
   const B = root.HaulingBoard;
+  const G = root.HaulingGame;
   const $ = (id) => document.getElementById(id);
   const INFO = {
     1: '推動前方整排物件',
@@ -23,6 +24,8 @@
     KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
   };
 
+  const SPEED = 700; // 播放解答時每一步停多久（毫秒）
+
   const board = $('play-board');
   let level = null;
   let online = null; // 正在玩的線上關卡；試玩自己的設計時是 null
@@ -30,6 +33,7 @@
   // 重新開始也算一筆（沒有 by），所以按錯了可以回到重新開始之前。
   let history = [];
   let active = null;
+  let solution = null; // 正在看解答：{ frames, timer }，frames 是每一步的狀態，格式和 history 相同
   let images = []; // 現在鏡子會反射的東西，格式見 E.reflections
 
   const now = () => history[history.length - 1];
@@ -41,9 +45,10 @@
   const steps = () => history.slice(history.findLastIndex((s) => !s.by) + 1).map((s) => s.by);
 
   function open(next, item = null) {
+    closeSolution();
     level = next;
     online = item;
-    $('play-author').hidden = !online;
+    $('play-about').hidden = !online;
     $('play-link').hidden = !online;
     $('play-ai').hidden = !root.Online.available;
     if (online) $('play-author').textContent = `${online.author} 設計，作者用 ${online.steps} 步通關${online.difficulty ? `，難度 ${root.Online.stars(online.difficulty)}` : ''}`;
@@ -52,6 +57,67 @@
     active = heroes()[0];
     render();
   }
+
+  // ---------- 解答 ----------
+
+  const SOLVERS = { author: '作者', player: '玩家', ai: 'AI 直播' };
+
+  /** 播放目前最短的解。history 只放到目前這一步，所以畫面和自己玩的時候共用。 */
+  function showSolution(item, { moves, by }) {
+    if (online !== item || $('play').hidden) return; // 等待時已經離開這一關
+    const game = G.create(level);
+    for (let i = 0; i < moves.length; i += 2) G.act(game, moves.slice(i, i + 2));
+    closeSolution();
+    solution = { frames: game.states.map((s, i) => (i ? { ...s, by: game.moves[i - 1] } : s)), timer: 0 };
+    const length = game.moves.length;
+    $('play-author').textContent = by === 'author'
+      ? `目前最短的解是作者的 ${length} 步` : `目前最短的解是${SOLVERS[by]}的 ${length} 步，作者用 ${item.steps} 步`;
+    $('play').classList.add('solving');
+    history = [solution.frames[0]];
+    toggleSolution();
+  }
+
+  function closeSolution() {
+    pause();
+    solution = null;
+    $('play').classList.remove('solving');
+  }
+
+  function pause() {
+    if (!solution) return;
+    clearInterval(solution.timer);
+    solution.timer = 0;
+  }
+
+  const atEnd = () => history.length === solution.frames.length;
+
+  function toggleSolution() {
+    if (solution.timer) pause();
+    else {
+      if (atEnd()) history = [solution.frames[0]];
+      solution.timer = setInterval(() => seek(1, true), SPEED);
+    }
+    render();
+  }
+
+  /** 前進或後退一步；自己按的話就停止自動播放。 */
+  function seek(step, auto = false) {
+    const length = Math.min(Math.max(history.length + step, 1), solution.frames.length);
+    history = solution.frames.slice(0, length);
+    if (!auto || atEnd()) pause();
+    render(step > 0 ? now().attacks : undefined);
+  }
+
+  function renderSolution() {
+    const by = now().by;
+    if (by && by !== E.INTERACT) [active] = by;
+    $('steps').textContent = `解答：第 ${steps().length} / ${solution.frames.length - 1} 步`;
+    $('solution-prev').disabled = history.length < 2;
+    $('solution-next').disabled = atEnd();
+    $('solution-play').textContent = solution.timer ? '暫停' : atEnd() ? '重播' : '播放';
+  }
+
+  // ---------- 操作 ----------
 
   function restart() {
     if (!steps().length) return;
@@ -69,15 +135,19 @@
   function go(dir) {
     const next = E.move(level, now(), active, dir);
     if (!next) return;
-    history.push({ ...next, by: E.encodeMove(active, dir) });
-    render(next.attacks);
+    advance(next, E.encodeMove(active, dir));
   }
 
   function interact() {
     const next = E.interact(level, now(), images);
     if (!next) return;
-    history.push({ ...next, by: E.INTERACT });
+    advance(next, E.INTERACT);
+  }
+
+  function advance(next, by) {
+    history.push({ ...next, by });
     render(next.attacks);
+    if (next.won && online) root.Online.submit(online, steps().join(''));
   }
 
   function select(hero) {
@@ -94,10 +164,18 @@
 
   function render(attacks) {
     const state = now();
-    if (state.won && steps().length) root.Cleared.mark(level);
+    if (solution) renderSolution();
+    else if (state.won && steps().length) root.Cleared.mark(level);
+    const result = online && root.Online.resultOf(online);
+    board.dataset.result = result || '';
+    $('give-up').textContent = result ? '查看解答' : '放棄，查看解答';
     images = state.won || state.lost ? [] : E.reflections(level, state);
     B.draw(board, level, state, { active, attacks, guides: images });
     $('play-name').textContent = level.name || '未命名關卡';
+    if (solution) { // 英雄和操作的按鈕都藏起來了
+      $('result').hidden = true;
+      return;
+    }
     const monsters = state.pieces.filter((p) => E.isMonster(p.ch));
     $('steps').textContent = `${steps().length} 步${
       monsters.length ? `，剩 ${monsters.filter((p) => p.alive && p.form === p.ch).length} 隻怪物` : ''}`;
@@ -138,6 +216,14 @@
   const leave = () => root.App.setMode(online ? 'online' : 'design');
 
   function onKey(e) {
+    if (solution) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === 'ArrowLeft') seek(-1);
+      else if (e.code === 'ArrowRight') seek(1);
+      else if (e.code === 'Escape') open(level, online);
+      else return;
+      return e.preventDefault();
+    }
     if (e.ctrlKey || e.metaKey) {
       if (e.code === 'KeyZ') { e.preventDefault(); undo(); }
       return;
@@ -157,6 +243,14 @@
   $('restart').onclick = restart;
   $('interact').onclick = interact;
   $('play-link').onclick = () => root.Online.copyLink(online.id);
+  $('give-up').onclick = () => {
+    const item = online;
+    root.Online.giveUp(item, (solution) => showSolution(item, solution));
+  };
+  $('solution-prev').onclick = () => seek(-1);
+  $('solution-next').onclick = () => seek(1);
+  $('solution-play').onclick = toggleSolution;
+  $('solution-close').onclick = () => open(level, online);
   $('play-ai').onclick = () => root.Watch.invite(level);
   $('heroes').addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -167,10 +261,11 @@
     if (b) go(b.dataset.dir);
   });
   board.addEventListener('click', (e) => {
+    if (solution) return;
     const cell = B.cellAt(board, level, e);
     const piece = cell && now().pieces.find((p) => p.alive && p.x === cell.x && p.y === cell.y);
     if (piece) select(piece.form);
   });
 
-  root.Play = { open, onKey };
+  root.Play = { open, onKey, pause };
 })(self);

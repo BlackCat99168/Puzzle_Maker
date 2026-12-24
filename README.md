@@ -52,6 +52,10 @@
 
 自己通關過的關卡會有綠框，包含親手通關後發布的。用匯入的步驟發布的不算，要自己玩過才有。紀錄只存在這個瀏覽器；作者改了地圖就要重新通關。
 
+玩線上關卡時可以按「放棄，查看解答」，播放目前全平台最短的解。看了解答還沒通關的是紅框，之後自己通關會變成黃框；本來就是綠框的不受影響。
+
+玩家在線上關卡通關，或公開的 AI 直播通關時，如果比目前最短的解還短，伺服器驗證後會匿名留下步驟；沒有更短的就播放作者的。作者改了地圖就重新算起。
+
 發布時預設放進社群題庫；要放進 AI 題庫或主線，請在發布視窗勾選，主線還要輸入密碼。全站每天最多發布 500 關（`worker/index.mjs` 的 `DAILY_LIMIT`）。
 
 ### 讓 AI 出題
@@ -122,7 +126,7 @@ npx wrangler d1 execute DB --remote --command "DELETE FROM levels WHERE id = '�
 - `js/editor.js`、`js/play.js`、`js/online.js`、`js/app.js`：設計、試玩、線上關卡、切換
 - `js/solver.js`：求解工具，只在 Node 執行
 - `js/game.js`：一場遊戲的進行與文字版盤面，後端和觀戰畫面共用
-- `js/cleared.js`：記住親手通關過的關卡
+- `js/cleared.js`：記住通關過或看過解答的關卡
 - `js/watch.js`：讓 AI 玩、觀戰與重播
 - `js/records.js`：直播紀錄的列表與管理
 - `ai.txt`：給 AI 看的出題說明；改規則時要一起更新
@@ -130,6 +134,7 @@ npx wrangler d1 execute DB --remote --command "DELETE FROM levels WHERE id = '�
 - `worker/index.mjs`：線上關卡的 API 與通關驗證
 - `worker/rooms.mjs`：AI 遊玩的房間
 - `worker/records.mjs`：直播紀錄的查詢
+- `worker/solutions.mjs`：每一關目前最短的解
 - `worker/http.mjs`：API 共用的小工具
 - `migrations/`：D1 資料表
 - `js/samples.js`：範例關卡

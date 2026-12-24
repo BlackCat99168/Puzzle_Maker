@@ -94,11 +94,56 @@
   const renameStars = starPicker($('level-rename-difficulty'));
 
   /**
-   * 這個瀏覽器的使用者親手通關過這一關嗎？自己發布的一定通關過，除非是用匯入的步驟發布。
+   * 這個瀏覽器的使用者玩這一關的結果，是 RESULTS 的其中一個，還沒有結果時是 null。
+   * 自己發布的一定通關過，除非是用匯入的步驟發布。
    * 開始記錄之前發布的關卡沒有紀錄，就從題庫和原稿判斷。
    */
-  const cleared = (item) => root.Cleared.get(item.level)
-    ?? (item.mine && item.category !== 'ai' && !root.Editor.importedOnline(item));
+  function resultOf(item) {
+    const saved = root.Cleared.get(item.level) ?? (item.mine && item.category !== 'ai' && !root.Editor.importedOnline(item));
+    return saved === true ? 'cleared' : saved || null;
+  }
+  const RESULTS = { cleared: '✓ 已通關', helped: '✓ 看過解答後通關', failed: '✗ 看了解答，還沒通關' };
+
+  /** 放棄並查看解答：先確認，再把目前最短的解 { moves, by } 交給 show。看過解答或已經通關的，再看也不會有影響，直接播放。 */
+  function giveUp(item, show) {
+    const result = resultOf(item);
+    const reveal = async () => {
+      const { solutions } = await api('GET', `/${item.id}/solution`);
+      const solution = solutions.find((s) => !E.checkProof(item.level, s.moves)); // 規則改版後，舊的解可能走不通
+      if (!solution) throw new Error('解答和這張地圖對不上，作者可能剛改過，請重新整理再試。');
+      if (result === 'cleared') root.Cleared.mark(item.level); // 靠推斷得出的綠框也記下來，才不會被當成放棄
+      else root.Cleared.giveUp(item.level);
+      show(solution);
+    };
+    if (result) return reveal().catch((err) => root.App.toast(err.message));
+    root.Editor.openDialog({
+      title: '放棄，查看解答',
+      text: '會播放目前全平台最短的解。看了解答，這一關會標成紅框，代表沒有通關。之後自己通關，會變成黃框。',
+      ok: '查看解答',
+      onOk: async () => {
+        $('dialog-ok').disabled = true;
+        try {
+          await reveal();
+          $('dialog').close();
+        } catch (err) {
+          $('dialog-error').textContent = err.message;
+        } finally {
+          $('dialog-ok').disabled = false;
+        }
+      },
+    });
+  }
+
+  /** 通關了線上關卡：比目前最短的解還短才送出。送不出去也不影響通關，所以不顯示錯誤。 */
+  async function submit(item, moves) {
+    const steps = moves.length / 2;
+    if (steps >= item.bestSteps) return;
+    try {
+      const { improved, bestSteps } = await api('POST', `/${item.id}/solution`, { moves });
+      item.bestSteps = bestSteps;
+      if (improved) root.App.toast(`你的 ${steps} 步是目前全平台最短的解！`);
+    } catch { /* 沒有連線、太頻繁，或作者剛好改了地圖 */ }
+  }
 
   // ---------- 列表 ----------
 
@@ -131,11 +176,12 @@
       open.append(rating);
     }
     open.append(info);
-    if (cleared(item)) {
-      open.classList.add('cleared');
+    const result = resultOf(item);
+    if (result) {
+      open.dataset.result = result;
       const mark = document.createElement('span');
       mark.className = 'mark';
-      mark.textContent = '✓ 已通關';
+      mark.textContent = RESULTS[result];
       open.append(mark);
     }
     li.append(open);
@@ -327,5 +373,5 @@
   $('online-more').onclick = () => load(true);
   $('online-retry').onclick = () => load();
 
-  root.Online = { available, OFFLINE, request, saveAuthor, load, openLink, copyLink, publish, stars };
+  root.Online = { available, OFFLINE, request, saveAuthor, load, openLink, copyLink, publish, stars, resultOf, giveUp, submit };
 })(self);
