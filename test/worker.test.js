@@ -192,3 +192,32 @@ test('全站每天的發布數量有上限，失敗的不算', async () => {
   assert.equal((await call('GET', '')).levels.length, 2);
   assert.equal((await call('PUT', `/${id}`, walk(6))).status, 200, '更新不受影響');
 });
+
+test('難度可以不填，填了要是 1 到 5 的整數', async () => {
+  const plain = await call('POST', '', walk(3));
+  assert.equal(plain.status, 201);
+  assert.equal((await call('GET', `/${plain.id}`)).difficulty, null);
+  for (const difficulty of [0, 6, 2.5, '3', true, [3], {}]) {
+    assert.equal((await call('POST', '', { ...walk(4), difficulty })).status, 400, JSON.stringify(difficulty));
+    assert.equal((await call('PATCH', `/${plain.id}`, { difficulty })).status, 400, JSON.stringify(difficulty));
+  }
+  const { id } = await call('POST', '', { ...walk(4), difficulty: 5 });
+  assert.equal((await call('GET', '')).levels[0].difficulty, 5);
+  await call('PUT', `/${id}`, walk(5));
+  assert.equal((await call('GET', `/${id}`)).difficulty, 5, '更新時沒有給就維持原樣');
+  await call('PUT', `/${id}`, { ...walk(5), difficulty: 1 });
+  assert.equal((await call('GET', `/${id}`)).difficulty, 1);
+  await call('PUT', `/${id}`, { ...walk(5), difficulty: null });
+  assert.equal((await call('GET', `/${id}`)).difficulty, null);
+});
+
+test('作者可以補填難度，不用重新通關', async () => {
+  const { id } = await call('POST', '', walk(3));
+  assert.equal((await call('PATCH', `/${id}`, { difficulty: 3 }, OTHER)).status, 403);
+  const res = await call('PATCH', `/${id}`, { difficulty: 3 });
+  assert.deepEqual([res.status, res.name, res.difficulty], [200, '測試關卡', 3]);
+  assert.equal((await call('PATCH', `/${id}`, { name: '只改名稱' })).difficulty, 3);
+  assert.equal((await call('PATCH', `/${id}`, { name: '', difficulty: 4 })).status, 400);
+  assert.equal((await call('PATCH', `/${id}`, { difficulty: null })).difficulty, null);
+  assert.equal((await call('GET', `/${id}`)).level.name, '只改名稱');
+});
