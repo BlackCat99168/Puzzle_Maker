@@ -15,6 +15,7 @@
   function show(next, tab) {
     mode = next;
     document.body.dataset.mode = mode;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--panel').trim()); // 安裝後的狀態列跟著標題列變色
     if (mode !== 'watch') root.Watch.close();
     if (mode !== 'play') root.Play.pause();
     $('watch').hidden = mode !== 'watch';
