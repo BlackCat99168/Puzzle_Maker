@@ -12,7 +12,7 @@ const E = require('./engine.js');
 const LIMIT = 500000;
 
 /** 決定之後會怎麼發展的一切。分身的編號和死掉的怪物不影響，所以不算進去。 */
-const keyOf = (state) => `${state.pieces.filter((p) => p.alive).map((p) => `${p.form}${p.ch}${p.x},${p.y}`).sort().join(' ')}/${[...state.filled].sort().join(' ')}`;
+const keyOf = (state) => `${state.pieces.filter((p) => p.alive).map((p) => `${p.form}${p.ch}${p.x},${p.y}`).sort().join(' ')}/${[...state.filled].sort().join(' ')}/${E.unlockedDoors(state.open).sort().join(' ')}`;
 
 /**
  * 回傳 { moves, explored, complete }。moves 是最短解，找不到時是 null；

@@ -15,7 +15,7 @@
   const IDLE = 30 * 60 * 1000; // 這麼久沒有操作，就當作中途停止
   const DIRS = Object.fromEntries(Object.keys(E.DIRS).map((dir) => [dir[0], dir]));
   const MONSTERS = { g: '哥布林', '^': '火龍', v: '火龍', '<': '火龍', '>': '火龍' };
-  const DEATHS = { fire: '被火龍燒死', goblin: '被哥布林擊殺', water: '掉進水裡', door: '被門壓住' };
+  const DEATHS = { fire: '被火龍燒死', goblin: '被哥布林擊殺', water: '掉進水裡', door: '被門壓住', smash: '被打碎' };
 
   const create = (level) => ({ level, moves: [], states: [E.start(level)] });
   const now = (game) => game.states[game.states.length - 1];
@@ -42,7 +42,7 @@
     return null;
   }
 
-  const nameOf = (ch) => E.HERO_NAMES[ch] || MONSTERS[ch] || (E.isMirror(ch) ? '鏡子' : ch === 'T' ? '樹叢' : '水晶');
+  const nameOf = (ch) => E.HERO_NAMES[ch] || MONSTERS[ch] || (E.isMirror(ch) ? '鏡子' : ch === 'T' ? '樹叢' : ch === 's' ? '石塊' : E.isLaser(ch) ? '雷射發射器' : '水晶');
 
   /** 剛才那一步死掉的英雄和怪物，例如 ['哥布林被火龍燒死']。 */
   function deaths(game) {
@@ -59,6 +59,8 @@
     const state = now(game);
     const objects = level.objects.map((row) => [...row].map((ch) => (ch === '#' ? ch : '.')));
     const alive = state.pieces.filter((p) => p.alive);
+    const beams = E.findBeams(level, state.pieces, state.open);
+    const unlocked = E.unlockedDoors(state.open);
     for (const p of alive) objects[p.y][p.x] = p.form;
     return {
       status: state.won ? 'won' : state.lost ? 'lost' : 'playing',
@@ -71,6 +73,13 @@
       crystals: alive.filter((p) => p.form !== p.ch && p.form === 'c').map((p) => ({ x: p.x, y: p.y, was: p.ch })),
       shielded: alive.filter((p) => state.shielded.includes(p.id)).map((p) => ({ x: p.x, y: p.y, hero: p.ch })),
       sunkenMirrors: state.pieces.filter((p) => p.sunk).map((p) => ({ x: p.x, y: p.y, was: p.ch })),
+      ...(beams.length && {
+        lasers: beams.map(({ color, from, cells }) => {
+          const { x, y } = alive.find((p) => p.id === from);
+          return { x, y, color: E.LASER_NAMES[color], lit: cells.map(([cx, cy]) => [cx, cy]) };
+        }),
+      }),
+      ...(unlocked.length && { unlockedDoors: unlocked.map((cell) => ({ x: Number(cell.split(',')[0]), y: Number(cell.split(',')[1]) })) }),
       deaths: deaths(game),
     };
   }

@@ -118,6 +118,41 @@
   const MIRROR_TURN = { e: 0, x: 90, z: 180, q: 270 };
   for (const [ch, turn] of Object.entries(MIRROR_TURN)) OBJECT[ch] = `<g transform="rotate(${turn} 50 50)">${mirror}</g>`;
 
+  // ---------- 石塊與雷射 ----------
+  OBJECT.s = `${shadow}<path d="M12 74 17 34 38 15 68 18 88 42 86 78 66 88H28z" fill="#b8863b"/>
+    <path d="M17 34 38 15 68 18 88 42 60 47 36 41z" fill="#e0b566"/><path d="M60 47 88 42 86 78 66 88z" fill="#8a5f24"/>
+    <path d="M36 41 60 47 66 88H28L12 74 17 34z" fill="#c4934a"/><path d="M27 58l13 5-4 13M71 60l8 9M43 26l12 3" fill="none" stroke="#6f4a19" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+  // 發射器上的字是效果，不靠顏色也分得出來
+  const LASER = {
+    r: { fill: '#e5352b', dark: '#7d120c', mark: '開', name: '撞開關著的門' },
+    g: { fill: '#22b04b', dark: '#0d5a23', mark: '穿', name: '走進牆壁' },
+    y: { fill: '#f7d416', dark: '#7a6200', mark: '碎', name: '打碎推不動的東西' },
+    c: { fill: '#19c3de', dark: '#0a5e6d', mark: '力', name: '能推一個東西' },
+    p: { fill: '#a44bf0', dark: '#4d1484', mark: '傳', name: '沿著光傳送，浮在水上' },
+    o: { fill: '#ff8a1c', dark: '#8a3f00', mark: '跳', name: '一次走兩格' },
+  };
+  const TURN = { up: 0, right: 90, down: 180, left: 270 };
+  for (const [ch, { color, dir }] of Object.entries(E.LASERS)) {
+    const c = LASER[color];
+    OBJECT[ch] = `${shadow}<g transform="rotate(${TURN[dir]} 50 50)"><path d="M34 26 38 3H62L66 26z" fill="${c.fill}" stroke="#20282c" stroke-width="5" stroke-linejoin="round"/></g>
+      <rect x="15" y="15" width="70" height="70" rx="16" fill="#39454b" stroke="#20282c" stroke-width="4"/>
+      <circle cx="50" cy="50" r="28" fill="${c.dark}" stroke="${c.fill}" stroke-width="6"/>
+      <text x="50" y="63" text-anchor="middle" font-size="36" font-weight="900" fill="#fff">${c.mark}</text>`;
+  }
+
+  /** 光線。同一格可能有好幾道光，所以每種顏色錯開一點，疊在一起時都看得到。 */
+  function beamArt({ color, path }) {
+    const shift = (E.LASER_COLORS.indexOf(color) - 2.5) * 9;
+    const points = path.map(([x, y]) => `${x * 100 + 50 + shift},${y * 100 + 50 + shift}`).join(' ');
+    const { fill, dark } = LASER[color];
+    return `<polyline points="${points}" stroke="${fill}" stroke-width="26" opacity=".3"/><polyline points="${points}" stroke="${dark}" stroke-width="11"/><polyline points="${points}" stroke="${fill}" stroke-width="7"/>`;
+  }
+
+  /** 場上有哪些雷射，各有什麼效果；沒有就是空字串。 */
+  const laserLegend = (state) => E.LASER_COLORS.filter((c) => state.pieces.some((p) => p.alive && E.LASERS[p.form]?.color === c))
+    .map((c) => `<span><i style="background:${LASER[c].fill}"></i>${E.LASER_NAMES[c]}：${LASER[c].name}</span>`).join('');
+
   /** 被德魯伊變成水晶的東西：把本人封在透明的水晶裡，看得出原本是誰。 */
   const frozen = (ch) => `${shadow}<path d="M50 1 87 28 77 88H23L13 28z" fill="#c9f6f5"/>
     <g transform="translate(18 21) scale(.64)">${OBJECT[ch]}</g>
@@ -236,7 +271,7 @@
     svg.style.setProperty('--w', w);
     svg.style.setProperty('--h', h);
     if (!svg.querySelector('.ground')) {
-      svg.innerHTML = '<g class="ground"></g><g class="fences"></g><g class="field"></g><g class="threats"></g><g class="pieces"></g><g class="guides"></g><g class="effects"></g><g class="overlay"></g>';
+      svg.innerHTML = '<g class="ground"></g><g class="fences"></g><g class="beams"></g><g class="field"></g><g class="threats"></g><g class="pieces"></g><g class="guides"></g><g class="effects"></g><g class="overlay"></g>';
     }
     let ground = '';
     for (let y = 0; y < h; y++) {
@@ -244,7 +279,7 @@
         const f = level.floor[y][x];
         const o = level.objects[y][x];
         const pressed = E.isPlate(f) && state.pieces.some((p) => p.alive && p.x === x && p.y === y);
-        const down = pressed || (f === '~' && !E.isWater(level, state.filled, x, y)) || (E.isDoor(f) && state.open[f.toLowerCase()]);
+        const down = pressed || (f === '~' && !E.isWater(level, state.filled, x, y)) || (E.isDoor(f) && !E.isShut(level, state.open, x, y));
         ground += `<g transform="translate(${x * 100} ${y * 100})"><rect class="tile${(x + y) % 2 ? ' odd' : ''}" width="100" height="100"/>${
           floorArt(f, down)}${o === '#' ? OBJECT[o] : ''}</g>`;
       }
@@ -253,6 +288,8 @@
 
     svg.querySelector('.fences').innerHTML = ['v', 'h'].flatMap((kind) => level.fences[kind].flatMap((row, y) =>
       [...row].map((ch, x) => (ch === 'x' ? fenceArt({ kind, x, y }) : '')))).join('');
+
+    svg.querySelector('.beams').innerHTML = E.findBeams(level, state.pieces, state.open).map(beamArt).join('');
 
     const bards = options.active === '5' ? state.pieces.filter((p) => p.form === '5' && p.alive) : [];
     svg.querySelector('.field').innerHTML = bards.map((bard) => `<rect x="${(bard.x - E.FIELD) * 100 + 5}" y="${(bard.y - E.FIELD) * 100 + 5}"
@@ -307,5 +344,5 @@
     return near[0] || null;
   }
 
-  root.HaulingBoard = { COLOR, FENCE_ICON, draw, icon, pieceIcon, cellAt, edgeNear };
+  root.HaulingBoard = { COLOR, FENCE_ICON, LASER, draw, icon, pieceIcon, laserLegend, cellAt, edgeNear };
 })(self);

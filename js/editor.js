@@ -15,9 +15,11 @@
     { id: '5', name: '詩人', layer: 'objects', key: 'W' },
     { id: '6', name: '德魯伊', layer: 'objects', key: 'E' },
     { id: 'c', name: '水晶', layer: 'objects', key: '4' },
+    { id: 's', name: '石塊', layer: 'objects', key: 'B' },
     { id: 'goblin', name: '哥布林', layer: 'objects', key: 'G' },
     { id: 'dragon', name: '火龍', layer: 'objects', key: 'D' },
     { id: 'mirror', name: '鏡子', layer: 'objects', key: 'R' },
+    { id: 'laser', name: '雷射', layer: 'objects', key: 'L' },
     { id: '#', name: '牆壁', layer: 'objects', key: '5' },
     { id: 'T', name: '樹叢', layer: 'objects', key: '6' },
     { id: '~', name: '水', layer: 'floor', key: 'S' },
@@ -40,6 +42,7 @@
   let color = 'r';
   let facing = '>'; // 接下來放置的火龍面向
   let mirror = 'e'; // 接下來放置的鏡子朝向
+  let laser = { color: 'r', dir: 'right' }; // 接下來放置的雷射
   let undoStack = [];
   let redoStack = [];
   let cursor = null; // 滑鼠或鍵盤所在的格子
@@ -136,9 +139,11 @@
     return E.place(lv, x, y, TOOLS.find((t) => t.id === tool).layer, charOf(tool));
   }
 
-  /** 工具目前會放下的符號；壓力板、門、火龍和鏡子要看選了哪個顏色或面向。 */
+  const laserChar = ({ color: c, dir }) => Object.keys(E.LASERS).find((ch) => E.LASERS[ch].color === c && E.LASERS[ch].dir === dir);
+
+  /** 工具目前會放下的符號；壓力板、門、火龍、鏡子和雷射要看選了哪個顏色或面向。 */
   function charOf(id) {
-    return { plate: color, door: color.toUpperCase(), goblin: 'g', dragon: facing, mirror }[id] || id;
+    return { plate: color, door: color.toUpperCase(), goblin: 'g', dragon: facing, mirror, laser: laserChar(laser) }[id] || id;
   }
 
   // ---------- 畫面 ----------
@@ -202,6 +207,12 @@
       `<button type="button" data-facing="${ch}" aria-pressed="${ch === facing}" aria-label="面向${DIR_NAMES[dir]}" title="面向${DIR_NAMES[dir]}">${B.icon('objects', ch)}</button>`).join('');
     $('mirrors').innerHTML = Object.entries(MIRROR_NAMES).map(([ch, name]) =>
       `<button type="button" data-mirror="${ch}" aria-pressed="${ch === mirror}" aria-label="朝${name}" title="朝${name}">${B.icon('objects', ch)}</button>`).join('');
+    $('laser-colors').innerHTML = E.LASER_COLORS.map((c) => {
+      const text = `${E.LASER_NAMES[c]}：${B.LASER[c].name}`;
+      return `<button type="button" data-color="${c}" aria-pressed="${c === laser.color}" aria-label="${text}" title="${text}">${B.icon('objects', laserChar({ ...laser, color: c }))}</button>`;
+    }).join('');
+    $('laser-dirs').innerHTML = Object.keys(E.DIRS).map((dir) =>
+      `<button type="button" data-dir="${dir}" aria-pressed="${dir === laser.dir}" aria-label="朝${DIR_NAMES[dir]}" title="朝${DIR_NAMES[dir]}">${B.icon('objects', laserChar({ ...laser, dir }))}</button>`).join('');
     $('colors').innerHTML = E.COLORS.map((c) =>
       `<button type="button" data-color="${c}" aria-pressed="${c === color}" aria-label="${E.COLOR_NAMES[c]}色" title="${E.COLOR_NAMES[c]}色">${B.icon('floor', c)}</button>`).join('');
   }
@@ -226,6 +237,11 @@
   function pickMirror(ch) {
     mirror = ch;
     pickTool('mirror');
+  }
+
+  function pickLaser(next) {
+    laser = { ...laser, ...next };
+    pickTool('laser');
   }
 
   // ---------- 滑鼠與觸控 ----------
@@ -335,7 +351,9 @@
       return pickFacing({ '^': '>', '>': 'v', v: '<', '<': '^' }[facing]);
     }
     if (picked?.id === 'mirror' && tool === 'mirror') return pickMirror({ q: 'e', e: 'x', x: 'z', z: 'q' }[mirror]);
+    if (picked?.id === 'laser' && tool === 'laser') return pickLaser({ dir: { up: 'right', right: 'down', down: 'left', left: 'up' }[laser.dir] });
     if (picked) return pickTool(picked.id);
+    if (e.code === 'KeyC' && tool === 'laser') return pickLaser({ color: E.LASER_COLORS[(E.LASER_COLORS.indexOf(laser.color) + 1) % E.LASER_COLORS.length] });
     if (e.code === 'KeyC') return pickColor(E.COLORS[(E.COLORS.indexOf(color) + 1) % E.COLORS.length]);
     if (e.code === 'KeyP') return root.App.setMode('play');
     if (document.activeElement !== board || stroke) return;
@@ -377,6 +395,14 @@
   $('mirrors').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (b) pickMirror(b.dataset.mirror);
+  });
+  $('laser-colors').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) pickLaser({ color: b.dataset.color });
+  });
+  $('laser-dirs').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) pickLaser({ dir: b.dataset.dir });
   });
   $('undo').onclick = undo;
   $('redo').onclick = redo;
