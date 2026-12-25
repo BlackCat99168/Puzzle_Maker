@@ -69,6 +69,7 @@
       fences: level.fences,
       openDoors: Object.keys(state.open).filter((c) => state.open[c] && level.floor.join('').includes(c.toUpperCase())).map((c) => c.toUpperCase()),
       crystals: alive.filter((p) => p.form !== p.ch && p.form === 'c').map((p) => ({ x: p.x, y: p.y, was: p.ch })),
+      shielded: alive.filter((p) => state.shielded.includes(p.id)).map((p) => ({ x: p.x, y: p.y, hero: p.ch })),
       sunkenMirrors: state.pieces.filter((p) => p.sunk).map((p) => ({ x: p.x, y: p.y, was: p.ch })),
       deaths: deaths(game),
     };

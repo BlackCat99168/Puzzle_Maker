@@ -206,6 +206,54 @@ test('祭司不保護怪物，也擋不住關上的門', () => {
   assert.equal(play(level(['1.4gg']), ['1', 'right']).rows[0], '.14..');
   assert.equal(play(level(['1.', '4.', '..'], ['r.', 'R.', '..']), ['1', 'right']).state.lost, true);
 });
+const shieldedOf = (state) => state.pieces.filter((p) => state.shielded.includes(p.id)).map((p) => p.ch).sort().join('');
+test('被打到的祭司浮在水上；沒有被打到就會淹死', () => {
+  const floating = play(level(['14.g'], ['..~.']), ['1', 'right']);
+  assert.deepEqual([floating.rows[0], floating.state.lost, shieldedOf(floating.state)], ['.14g', false, '4']);
+  assert.deepEqual(floating.state.filled, [], '水還在');
+  assert.equal(play(level(['14..'], ['..~.']), ['1', 'right']).state.lost, true);
+});
+test('祭司旁的英雄被打到，兩位都有護盾，也都浮在水上', () => {
+  // 哥布林只打得到盜賊，祭司是因為盜賊才有護盾
+  const { rows, state } = play(level(['.2.g', '.4..', '5...'], ['..~.', '..~.', '....']), ['5', 'right']);
+  assert.deepEqual([rows, state.lost, shieldedOf(state)], [['..2g', '..4.', '.5..'], false, '24']);
+});
+test('祭司旁沒有被打到的英雄沒有護盾，會掉進水裡', () => {
+  const { state } = play(level(['.2..', '.4.g', '5...'], ['..~.', '..~.', '....']), ['5', 'right']);
+  assert.equal(shieldedOf(state), '4');
+  assert.deepEqual(state.pieces.filter((p) => p.death).map((p) => [p.ch, p.death]), [['2', 'water']]);
+});
+test('一位祭司得到護盾，遠處的分身也有；變成水晶的祭司沒有', () => {
+  // 戰士把左邊的祭司推下水，只有右邊的分身被哥布林打到
+  const lv = level(['14......g'], ['..~......']);
+  const s = E.start(lv);
+  const twin = { ...s.pieces.find((p) => p.ch === '4'), id: 99, x: 7 };
+  const next = E.move(lv, { ...s, pieces: [...s.pieces, twin] }, '1', 'right');
+  assert.deepEqual([next.lost, next.shielded.length], [false, 2]);
+  const frozen = E.move(lv, { ...s, pieces: [...s.pieces.map((p) => (p.ch === '4' ? { ...p, form: 'c' } : p)), twin] }, '1', 'right');
+  assert.deepEqual([frozen.lost, frozen.shielded, frozen.filled], [true, [99], ['2,0']]);
+});
+test('有護盾才能自己走上水面；走到沒有怪物打得到的地方就淹死', () => {
+  const lv = level(['>.4...', '......'], ['...~~.', '..~...']);
+  const { state } = play(lv, ['4', 'left']);
+  assert.equal(E.move(lv, E.start(lv), '4', 'right'), null, '開局還沒有護盾');
+  const across = play(lv, ['4', 'left'], ['4', 'right'], ['4', 'right'], ['4', 'right'], ['4', 'right']);
+  assert.deepEqual([across.rows[0], across.state.lost, state.shielded.length], ['>....4', false, 1]);
+  const off = play(lv, ['4', 'left'], ['4', 'right'], ['4', 'down']).state;
+  assert.deepEqual([off.lost, off.pieces.find((p) => p.ch === '4').death], [true, 'water']);
+});
+test('浮在水上時怪物不再攻擊，下一步沒有護盾就淹死', () => {
+  const lv = level(['14..', '....', '..^.', '....', '..6.'], ['..~.', '....', '....', '....', '....']);
+  assert.equal(play(lv, ['1', 'right']).state.lost, false);
+  assert.equal(play(lv, ['1', 'right'], ['6', 'up'], ['6', 'up']).state.pieces.find((p) => p.ch === '4').death, 'water');
+});
+test('有護盾時浮在沉著的鏡子上面，鏡子不會碎', () => {
+  const lv = level(['14e..', '....g', '.....'], ['...~.', '.....', '.....']);
+  const s = E.start(lv);
+  const sunk = { ...s, pieces: s.pieces.map((p) => (p.ch === 'e' ? { ...p, x: 3, alive: false, sunk: true } : p.ch === 'g' ? { ...p, y: 0 } : p.ch === '4' ? { ...p, x: 2 } : { ...p, x: 1 })) };
+  const next = E.move(lv, sunk, '1', 'right');
+  assert.deepEqual([next.lost, next.pieces.some((p) => p.sunk)], [false, true]);
+});
 test('詩人移動時，5x5 內的東西跟著走，範圍外的不動', () => {
   const { rows } = play(level(['c......', '..c....', '...5...', '....g..', '......c', '...c...', '.......'].map((r) => r + '.')), ['5', 'right']);
   assert.deepEqual(rows, ['c.......', '...c....', '....5...', '.....g..', '......c.', '...c....', '........']);

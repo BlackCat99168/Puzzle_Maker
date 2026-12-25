@@ -61,3 +61,11 @@ test('盤面會列出沉在水裡的鏡子，那一格仍然是水', () => {
   view = G.describe(game);
   assert.deepEqual([view.floor, view.sunkenMirrors], [['....'], []]);
 });
+
+test('盤面會列出有護盾的英雄', () => {
+  const game = start(['14.g'], ['..~.']);
+  assert.deepEqual(G.describe(game).shielded, []);
+  assert.equal(G.act(game, '1r'), null);
+  const view = G.describe(game);
+  assert.deepEqual([view.status, view.floor, view.shielded], ['playing', ['..~.'], [{ x: 2, y: 0, hero: '4' }]]);
+});

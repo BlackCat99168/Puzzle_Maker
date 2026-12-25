@@ -161,7 +161,7 @@
   // ---------- 遊戲進行 ----------
 
   /*
-   * state = { pieces, open, filled, attacks, lost, won }
+   * state = { pieces, open, filled, attacks, shielded, lost, won }
    *   pieces  會移動或變化的東西 { id, ch, form, x, y, alive, death }，id 不變，方便畫面做動畫
    *           分身的 ch 相同、id 不同；合併時只留下一個
    *           sunk 為 true 是沉在水裡的鏡子：alive 是 false，不影響水面上的一切，form 保留朝向。
@@ -171,6 +171,7 @@
    *   open    各顏色的門與怪物門（m）是否開著
    *   filled  已經被填成地面的水 ['x,y']
    *   attacks 這一步打到目標的攻擊，格式見 findAttacks
+   *   shielded 這一步得到護盾的英雄 [piece id]，見 findShields；下一步結算時會重新計算
    *   lost    是否有英雄死亡
    */
   function start(level) {
@@ -178,7 +179,7 @@
     level.objects.forEach((row, y) => [...row].forEach((ch, x) => {
       if (ch !== '.' && ch !== '#') pieces.push({ id: pieces.length, ch, form: ch, x, y, alive: true });
     }));
-    const state = { pieces, open: openDoors(level, pieces), filled: [], attacks: [], lost: false, won: false };
+    const state = { pieces, open: openDoors(level, pieces), filled: [], attacks: [], shielded: [], lost: false, won: false };
     state.won = isWon(level, pieces);
     return state;
   }
@@ -246,8 +247,11 @@
   /** 還沒被填平的水。火焰和法師的魔法可以越過水面。 */
   const isWater = (level, filled, x, y) => level.floor[y]?.[x] === '~' && !filled.includes(`${x},${y}`);
 
-  /** 英雄不會自己走進水裡，但走得上沉著的鏡子：鏡子會碎掉，英雄會淹死。 */
-  const refusesWater = (level, state, x, y) => isWater(level, state.filled, x, y) &&
+  /**
+   * 沒有護盾的英雄不會自己走進水裡，但走得上沉著的鏡子：鏡子會碎掉，英雄會淹死。
+   * 有護盾的可以走上水面；走到之後沒有再得到護盾，一樣會淹死。
+   */
+  const refusesWater = (level, state, hero, x, y) => isWater(level, state.filled, x, y) && !state.shielded.includes(hero.id) &&
     !state.pieces.some((p) => p.sunk && p.x === x && p.y === y);
 
   /** 牆壁、樹叢、關著的門與地圖外面都會擋住移動和法師的視線。at 是 locate 的查詢函式。 */
@@ -301,6 +305,16 @@
   }
 
   /**
+   * 哪些英雄有護盾，回傳 [piece id]。被打到但受祭司保護的英雄都有；只要有任何一個，所有祭司也都有，
+   * 不管那位祭司有沒有被打到。站在祭司旁邊但沒有被打到的隊友沒有。變成水晶的祭司不算。
+   */
+  function findShields(pieces, attacks) {
+    const saved = attacks.flatMap((a) => a.saved);
+    if (!saved.length) return [];
+    return [...new Set([...saved, ...pieces.filter((p) => p.alive && p.form === '4').map((p) => p.id)])];
+  }
+
+  /**
    * 一位英雄往一個方向行動時，各個物件會怎麼變。
    * 回傳 { target, bumped }：target 是 piece id -> [x, y]，bumped 是被德魯伊撞到的東西。
    * 同一位英雄的分身各走各的，不會互相推或拉。
@@ -312,7 +326,7 @@
     const fenced = (x, y) => hasFence(level, edgeOf(level, x, y, dx, dy)); // 從 (x, y) 往前的邊
     const nx = hero.x + dx;
     const ny = hero.y + dy;
-    const wet = refusesWater(level, state, nx, ny);
+    const wet = refusesWater(level, state, hero, nx, ny);
     const target = new Map();
 
     if (hero.form === '3') {
@@ -366,7 +380,7 @@
     const [dx, dy] = DIRS[dir];
     const at = locate(level, state.pieces);
     const blocked = (x, y) => isBlocked(level, state.open, at, x, y);
-    let leaders = bards.filter((p) => !refusesWater(level, state, p.x + dx, p.y + dy));
+    let leaders = bards.filter((p) => !refusesWater(level, state, p, p.x + dx, p.y + dy));
     for (;;) {
       const target = new Map();
       const inField = state.pieces.filter((p) => p.alive && p.form !== 'T' && (p.form !== '5' || leaders.includes(p)) &&
@@ -420,10 +434,11 @@
     const death = new Map(attacks.flatMap((a) => a.hits.map((id) => [id, a.kind])));
     const fought = !death.size ? moved
       : moved.map((p) => (death.has(p.id) ? { ...p, alive: false, death: death.get(p.id) } : p));
-    // 2. 在水面上的都會沉下去：水晶把水填成地面；英雄和怪物淹死，鏡子沉在水裡，水都還在。
+    // 2. 有護盾的英雄浮在水面上，其他東西都會沉下去：水晶把水填成地面；英雄和怪物淹死，鏡子沉在水裡，水都還在。
     //    落在沉著的鏡子上時，那面鏡子會碎掉。
+    const shielded = findShields(fought, attacks);
     let { filled } = state;
-    const sinks = (p) => p.alive && isWater(level, state.filled, p.x, p.y);
+    const sinks = (p) => p.alive && !shielded.includes(p.id) && isWater(level, state.filled, p.x, p.y);
     const splashes = new Set(fought.filter(sinks).map((p) => `${p.x},${p.y}`));
     const settled = !splashes.size ? fought : fought.map((p) => {
       const cell = `${p.x},${p.y}`;
@@ -438,7 +453,7 @@
     const pieces = !crushed ? settled : settled.map((p) => (p.alive && isShut(level, doors, p.x, p.y) ? { ...p, alive: false, death: 'door' } : p));
     const open = crushed ? openDoors(level, pieces) : doors; // 最後一隻怪物可能是被門壓死的
     const lost = pieces.some((p) => isHero(p.ch) && !p.alive);
-    return { pieces, open, filled, attacks, lost, won: isWon(level, pieces) };
+    return { pieces, open, filled, attacks, shielded, lost, won: isWon(level, pieces) };
   }
 
   // ---------- 鏡子 ----------
