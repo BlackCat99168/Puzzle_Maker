@@ -241,14 +241,26 @@ test('走到水上能立刻得到護盾就可以走上去，不必事先有護�
   const beside = play(level(['1.g', '.4.'], ['.~.', '...']), ['1', 'right']); // 祭司旁的隊友也一樣
   assert.deepEqual([beside.rows[0], beside.state.lost, shieldedOf(beside.state)], ['.1g', false, '14']);
 });
-test('走到水上得不到護盾就走不進去，就算現在有護盾', () => {
-  const lv = level(['>.4...', '......'], ['...~~.', '..~...']);
-  const { state } = play(lv, ['4', 'left']);
+test('從地面走到水上得不到護盾就走不進去，就算現在有護盾', () => {
+  const lv = level(['>.4...', '......'], ['......', '..~...']);
+  const { state } = play(lv, ['4', 'left'], ['4', 'right']);
   assert.equal(state.shielded.length, 1);
-  const lane = play(lv, ['4', 'left'], ['4', 'right']).state;
-  assert.equal(E.move(lv, lane, '4', 'down'), null);
+  assert.equal(E.move(lv, state, '4', 'down'), null);
   const alone = level(['1.g', '...', '.4.'], ['.~.', '...', '...']); // 沒有祭司保護，走進去只會被殺死
   assert.equal(E.move(alone, E.start(alone), '1', 'right'), null);
+});
+test('已經浮在水上的英雄可以自由移動，走到得不到護盾的水上就淹死', () => {
+  const lv = level(['>.4...', '......'], ['...~~.', '...~..']);
+  const afloat = play(lv, ['4', 'right']).state;
+  assert.equal(afloat.lost, false);
+  const off = E.move(lv, afloat, '4', 'down');
+  assert.deepEqual([off.lost, off.pieces.find((p) => p.ch === '4').death], [true, 'water']);
+});
+test('戰士推著祭司走到水上，兩位都有護盾', () => {
+  const lv = level(['...g...', '.14....'], ['.......', '...~~~.']);
+  const { rows, state } = play(lv, ['1', 'right'], ['1', 'right']);
+  assert.deepEqual([rows[1], state.lost, shieldedOf(state)], ['...14..', false, '14']);
+  assert.equal(E.move(lv, state, '1', 'right').lost, true, '再往前就離開哥布林，淹死');
 });
 test('詩人走到水上能得到護盾時，會帶著大家一起走', () => {
   const lv = level(['5..g', '4...'], ['.~..', '....']);

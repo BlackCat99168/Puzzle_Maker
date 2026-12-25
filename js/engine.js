@@ -317,7 +317,7 @@
   /**
    * 一位英雄往一個方向行動時，各個物件會怎麼變。
    * 回傳 { target, bumped }：target 是 piece id -> [x, y]，bumped 是被德魯伊撞到的東西。
-   * 同一位英雄的分身各走各的，不會互相推或拉。refused 是走進水裡得不到護盾的英雄 id，他們不走進去。
+   * 同一位英雄的分身各走各的，不會互相推或拉。refused 是從地面走進水裡會得不到護盾的英雄 id，他們不走進去。
    */
   function act(level, state, pieces, hero, dir, refused) {
     const [dx, dy] = DIRS[dir];
@@ -400,15 +400,17 @@
 
   /**
    * 英雄往一個方向行動，同一位英雄的分身會一起動。回傳新的狀態；如果什麼都沒動就回傳 null。
-   * 先讓大家都走走看；有人走進水裡卻得不到護盾，就讓他不走進去，再重來一次。
+   * 先讓大家都走走看；有人從地面走進水裡卻得不到護盾，就讓他不走進去，再重來一次。
+   * 已經浮在水上的不攔，走到得不到護盾的地方就會淹死。
    */
   function move(level, state, heroChar, dir) {
     if (state.won || state.lost) return null;
     const refused = new Set();
+    const isAfloat = (p) => isWater(level, state.filled, p.x, p.y);
     for (;;) {
       const pieces = arrange(level, state, heroChar, dir, refused);
       if (pieces === state.pieces) return null;
-      const drowning = pieces.filter((p, i) => p.form === heroChar && p.alive && !refused.has(p.id) &&
+      const drowning = pieces.filter((p, i) => p.form === heroChar && p.alive && !refused.has(p.id) && !isAfloat(state.pieces[i]) &&
         (p.x !== state.pieces[i].x || p.y !== state.pieces[i].y) && isDeep(level, state, p.x, p.y));
       const shielded = drowning.length ? findShields(pieces, findAttacks(level, pieces, state.open)) : [];
       const more = drowning.filter((p) => !shielded.includes(p.id));
