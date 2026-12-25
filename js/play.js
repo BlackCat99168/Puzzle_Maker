@@ -172,7 +172,7 @@
     $('give-up').textContent = result ? '查看解答' : '放棄，查看解答';
     images = state.won || state.lost ? [] : E.reflections(level, state);
     B.draw(board, level, state, { active, attacks, guides: images });
-    $('play-lasers').innerHTML = B.laserLegend(state);
+    $('play-lasers').innerHTML = B.laserLegend(level, state);
     $('play-name').textContent = level.name || '未命名關卡';
     if (solution) { // 英雄和操作的按鈕都藏起來了
       $('result').hidden = true;

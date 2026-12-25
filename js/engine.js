@@ -2,8 +2,8 @@
  * 搬運英雄規則引擎。沒有任何畫面相依，瀏覽器與 Node 都能使用。
  *
  * 關卡格式（JSON）：
- *   floor   每列一個字串，地面層： . 空地  * 終點  r y b p 壓力板  R Y B P 門  M 怪物門  ~ 水
- *   objects 每列一個字串，物件層： . 無  # 牆壁  T 樹叢  c 水晶  1 戰士  2 盜賊  3 法師  4 祭司  5 詩人  6 德魯伊
+ *   floor   每列一個字串，地面層： . 空地  * 終點  r y b p 壓力板  R Y B P 門  M 怪物門  ~ 水  o 鑽石底座
+ *   objects 每列一個字串，物件層： . 無  # 牆壁  T 樹叢  c 水晶  d 鑽石  1 戰士  2 盜賊  3 法師  4 祭司  5 詩人  6 德魯伊
  *           g 哥布林  ^ v < > 火龍（符號就是面向）
  *           q e z x 鏡子，鏡面朝左上、右上、左下、右下（和鍵盤上的位置一樣）
  *           s 石塊  大寫字母（T 除外）是雷射發射器，每種顏色四個字母，依序朝上、右、下、左：
@@ -28,11 +28,11 @@
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   const DRAGONS = { '^': 'up', v: 'down', '<': 'left', '>': 'right' };
   const MIRRORS = { q: ['left', 'up'], e: ['right', 'up'], z: ['left', 'down'], x: ['right', 'down'] }; // 鏡面看得到的兩個方向
-  const FLOOR_CHARS = '.*rybpRYBPM~';
+  const FLOOR_CHARS = '.*rybpRYBPM~o';
   const LASER_COLORS = ['r', 'g', 'y', 'c', 'p', 'o'];
   const LASERS = Object.fromEntries([...'ABCDEFGHIJKLMNOPQRSUVWXY'].map((ch, i) =>
     [ch, { color: LASER_COLORS[Math.floor(i / 4)], dir: ['up', 'right', 'down', 'left'][i % 4] }]));
-  const OBJECT_CHARS = `.#Tc123456g^v<>qezxs${Object.keys(LASERS).join('')}`;
+  const OBJECT_CHARS = `.#Tcd123456g^v<>qezxs${Object.keys(LASERS).join('')}`;
 
   const isHero = (ch) => ch in HEROES;
   const isMonster = (ch) => ch === 'g' || ch in DRAGONS;
@@ -40,6 +40,7 @@
   const isLaser = (ch) => ch in LASERS;
   /** 鏡子照不到、德魯伊變不了、也不受雷射影響的東西。 */
   const isOpaque = (ch) => ch === 's' || isLaser(ch);
+  const isGem = (ch) => ch === 'c' || ch === 'd'; // 水晶和鑽石，差別只在鑽石能填滿底座
   const isSolid = (ch) => ch === '#' || ch === 'T';
   const isPlate = (ch) => COLORS.includes(ch);
   const isDoor = (ch) => ch === 'M' || COLORS.includes(ch.toLowerCase()) && !isPlate(ch);
@@ -329,14 +330,29 @@
 
   // ---------- 雷射 ----------
 
+  /** 有幾個鑽石底座，其中幾個放著鑽石。全部填滿雷射才會發光；沒有底座的關卡一直發光。 */
+  function countBases(level, pieces, at = locate(level, pieces)) {
+    let filled = 0;
+    let total = 0;
+    level.floor.forEach((row, y) => {
+      for (let x = row.indexOf('o'); x >= 0; x = row.indexOf('o', x + 1)) {
+        total++;
+        if (at(x, y)?.form === 'd') filled++;
+      }
+    });
+    return { filled, total };
+  }
+
   /**
    * 所有發射器此刻的光線：[{ color, from: piece id, cells: [[x, y, dir]], path: [[x, y]] }]。
    * cells 是照得到的格子，由近到遠，dir 是光在那一格的行進方向；path 從發射器經過每面鏡子到終點，給畫面用。
    * 光線穿過牆壁、樹叢、水晶、英雄、怪物、鐵柵欄和水面，碰到鏡面轉彎；石塊、發射器、鏡子背面、關著的門和地圖邊緣會擋住。
    * 光的路徑可以倒著走，所以繞一圈只會回到發射器，不會沒完沒了。
+   * 還有鑽石底座空著時所有發射器都不發光，cells 是空的。
    */
   function findBeams(level, pieces, open, at = locate(level, pieces)) {
     const beams = [];
+    const { filled, total } = countBases(level, pieces, at);
     for (const p of pieces) {
       if (!p.alive || !isLaser(p.form)) continue;
       const { color, dir } = LASERS[p.form];
@@ -344,7 +360,7 @@
       const path = [[p.x, p.y]];
       let heading = dir;
       let { x, y } = p;
-      for (;;) {
+      while (filled === total) {
         const nx = x + DIRS[heading][0];
         const ny = y + DIRS[heading][1];
         if (nx < 0 || ny < 0 || nx >= widthOf(level) || ny >= heightOf(level) || isShut(level, open, nx, ny)) break;
@@ -369,7 +385,7 @@
 
   /**
    * 哪些東西被照到：piece id -> { 顏色: [{ dir, first, last }] }，first 和 last 是那道光的兩端 [x, y]。
-   * 只有英雄、怪物和水晶會得到效果。
+   * 只有英雄、怪物、水晶和鑽石會得到效果。
    */
   function findLight(level, pieces, open) {
     if (!pieces.some((p) => p.alive && isLaser(p.form))) return NO_LIGHT;
@@ -378,7 +394,7 @@
     for (const { color, cells } of findBeams(level, pieces, open, at)) {
       for (const [x, y, dir] of cells) {
         const p = at(x, y);
-        if (!p || !(isHero(p.form) || isMonster(p.form) || p.form === 'c')) continue;
+        if (!p || !(isHero(p.form) || isMonster(p.form) || isGem(p.form))) continue;
         if (!light.has(p.id)) light.set(p.id, {});
         (light.get(p.id)[color] ||= []).push({ dir, first: cells[0], last: cells.at(-1) });
       }
@@ -503,7 +519,7 @@
       if (found) return found === hero ? {} : { target: new Map([[hero.id, [x, y]], [found.id, [hero.x, hero.y]]]) };
     }
     if (hero.form === '6' && !strong && reachable && !isMirror(front.form) && !isOpaque(front.form)) {
-      // 德魯伊：撞到東西時自己不動，把它變成水晶，再撞一次恢復原狀。普通水晶則會變成樹叢。
+      // 德魯伊：撞到東西時自己不動，把它變成水晶，再撞一次恢復原狀。普通水晶和鑽石則會變成樹叢。
       // 鏡子、石塊和發射器不是活物，不會變，只會擋路。
       return { bumped: front };
     }
@@ -589,7 +605,7 @@
       if (unlocked) doors.push(unlocked);
       if (!target?.size && !bumped && !smashed) return;
       pieces = pieces.map((p) => {
-        if (p === bumped) return { ...p, form: p.form !== p.ch ? p.ch : p.ch === 'c' ? 'T' : 'c' };
+        if (p === bumped) return { ...p, form: p.form !== p.ch ? p.ch : isGem(p.ch) ? 'T' : 'c' };
         if (p === smashed) return { ...p, alive: false, death: 'smash' };
         const to = target?.get(p.id);
         return to ? { ...p, x: to[0], y: to[1] } : p;
@@ -622,7 +638,7 @@
     const death = new Map(attacks.flatMap((a) => a.hits.map((id) => [id, a.kind])));
     const fought = !death.size ? moved
       : moved.map((p) => (death.has(p.id) ? { ...p, alive: false, death: death.get(p.id) } : p));
-    // 2. 有護盾的英雄和被紫光照到的東西浮在水面上，其他東西都會沉下去：水晶和石塊把水填成地面；
+    // 2. 有護盾的英雄和被紫光照到的東西浮在水面上，其他東西都會沉下去：水晶、鑽石和石塊把水填成地面；
     //    英雄和怪物淹死，鏡子沉在水裡，發射器熄滅消失，水都還在。
     //    落在沉著的鏡子上時，那面鏡子會碎掉。
     const shielded = findShields(fought, attacks);
@@ -634,7 +650,7 @@
       const cell = `${p.x},${p.y}`;
       if (p.sunk && splashes.has(cell)) return { ...p, sunk: false };
       if (!sinks(p)) return p;
-      if (p.form === 'c' || p.form === 's') filled = [...filled, cell];
+      if (isGem(p.form) || p.form === 's') filled = [...filled, cell];
       return { ...p, alive: false, death: 'water', ...(isMirror(p.form) && { sunk: true }) };
     });
     // 3. 再更新門；門關上時，格子裡的東西都會被壓壞。
@@ -786,7 +802,8 @@
       add('error', '有東西一開始就卡在關著的門裡。');
     }
     if (goals < heroes) add('warning', `有 ${heroes} 位英雄，但只有 ${goals} 個終點，無法通關。`);
-    if (heroes && goals > heroes && !state.pieces.some((p) => isMirror(p.ch))) { // 有鏡子就可能複製出更多英雄
+    const mirrors = state.pieces.some((p) => isMirror(p.ch)); // 有鏡子就可能複製出更多英雄和鑽石
+    if (heroes && goals > heroes && !mirrors) {
       add('warning', `有 ${goals} 個終點，但只有 ${heroes} 位英雄，無法站滿，不能通關。`);
     }
     const red = state.pieces.some((p) => LASERS[p.ch]?.color === 'r'); // 紅光撞得開沒有壓力板的門
@@ -796,6 +813,10 @@
       if (door && !plate && !red) add('warning', `${COLOR_NAMES[c]}門沒有對應的壓力板，永遠不會打開。`);
       if (plate && !door) add('warning', `${COLOR_NAMES[c]}壓力板沒有對應的門。`);
     }
+    const bases = countBases(level, state.pieces).total;
+    const diamonds = state.pieces.filter((p) => p.ch === 'd').length;
+    if (bases && !state.pieces.some((p) => isLaser(p.ch))) add('warning', '有鑽石底座，但沒有雷射可以啟動。');
+    else if (bases > diamonds && !mirrors) add('warning', `有 ${bases} 個鑽石底座，但只有 ${diamonds} 顆鑽石，雷射不會啟動。`);
     if (floor.includes('M') && state.open.m) add('warning', '場上沒有怪物，怪物門一開始就是開的。');
     const hit = new Set(findAttacks(level, state.pieces, state.open).flatMap((a) => a.hits));
     for (const p of state.pieces) {
@@ -808,6 +829,6 @@
   return {
     GAME, MIN_SIZE, MAX_SIZE, MAX_MOVES, FIELD, COLORS, COLOR_NAMES, HEROES, HERO_NAMES, DRAGONS, MIRRORS, LASERS, LASER_COLORS, LASER_NAMES, DIRS, INTERACT,
     isHero, isMonster, isMirror, isLaser, isSolid, isPlate, isDoor, widthOf, heightOf,
-    createLevel, place, erase, setFence, edgeOf, hasFence, resize, parseLevel, start, isWater, isShut, unlockedDoors, findAttacks, findBeams, move, reflections, interact, encodeMove, replay, checkProof, check,
+    createLevel, place, erase, setFence, edgeOf, hasFence, resize, parseLevel, start, isWater, isShut, unlockedDoors, findAttacks, countBases, findBeams, move, reflections, interact, encodeMove, replay, checkProof, check,
   };
 });

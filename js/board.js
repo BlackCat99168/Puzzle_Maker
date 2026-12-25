@@ -52,6 +52,14 @@
       <path d="M56 3l11 27c-4-2-8-2-12-3z" fill="#482479"/><path d="M47 16l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z" fill="#ffe08a"/>`,
   };
 
+  // 鑽石：上寬下尖的切面，和直立的水晶一眼就能分辨
+  const gem = `<path d="M28 20h44l20 23-42 45L8 43z" fill="#f6fbff"/>
+    <path d="M28 20 8 43h23zM50 20 31 43h38z" fill="#cfe3ff"/><path d="M72 20l20 23H69z" fill="#a9c6f7"/>
+    <path d="M31 43h38L50 88z" fill="#e3efff"/><path d="M69 43h23L50 88z" fill="#8fb0ee"/>
+    <path d="M28 20h44l20 23-42 45L8 43zM8 43h84M31 43l19 45 19-45M28 20l3 23 19-23 19 23 3-23" fill="none" stroke="#3d5fae" stroke-width="3.500" stroke-linejoin="round"/>
+    <path d="M22 37l8-10" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`;
+  OBJECT.d = `${shadow}${gem}`;
+
   OBJECT[4] = `${shadow}<path d="M80 20v66" stroke="#b98a2c" stroke-width="5" stroke-linecap="round"/>
     <circle cx="80" cy="18" r="9" fill="#ffe08a" stroke="#b98a2c" stroke-width="3"/>
     <path d="M25 87c1-26 9-37 25-37s24 11 25 37z" fill="#fbf7ea"/><path d="M56 51c12 4 18 14 19 36H60c3-14 2-26-4-36z" fill="#cfc4a6"/>
@@ -149,8 +157,14 @@
     return `<polyline points="${points}" stroke="${fill}" stroke-width="26" opacity=".3"/><polyline points="${points}" stroke="${dark}" stroke-width="11"/><polyline points="${points}" stroke="${fill}" stroke-width="7"/>`;
   }
 
-  /** 場上有哪些雷射，各有什麼效果；沒有就是空字串。 */
-  const laserLegend = (state) => E.LASER_COLORS.filter((c) => state.pieces.some((p) => p.alive && E.LASERS[p.form]?.color === c))
+  /** 場上有哪些雷射，各有什麼效果，以及還差幾顆鑽石才會啟動；沒有雷射就是空字串。 */
+  function laserLegend(level, state) {
+    const effects = laserEffects(state);
+    const { filled, total } = E.countBases(level, state.pieces);
+    return effects && total ? `<span>鑽石底座 ${filled} / ${total}，雷射${filled === total ? '已啟動' : '未啟動'}</span>${effects}` : effects;
+  }
+
+  const laserEffects = (state) => E.LASER_COLORS.filter((c) => state.pieces.some((p) => p.alive && E.LASERS[p.form]?.color === c))
     .map((c) => `<span><i style="background:${LASER[c].fill}"></i>${E.LASER_NAMES[c]}：${LASER[c].name}</span>`).join('');
 
   /** 被德魯伊變成水晶的東西：把本人封在透明的水晶裡，看得出原本是誰。 */
@@ -161,7 +175,13 @@
     <path d="M50 1 87 28 77 88H23L13 28z" fill="none" stroke="#1f8b9b" stroke-width="4" stroke-linejoin="round"/>
     <path d="M22 36l6 40" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`;
 
-  const pieceArt = ({ ch, form }) => (form === 'c' && ch !== 'c' ? frozen(ch) : OBJECT[form]);
+  /** 鑽石變成的樹叢：樹上露出鑽石，看得出恢復後不是普通水晶。 */
+  const DIAMOND_TREE = `${OBJECT.T}<g transform="translate(32 34) scale(.36)">${gem}</g>`;
+
+  function pieceArt({ ch, form }) {
+    if (form === 'c' && ch !== 'c') return frozen(ch);
+    return form === 'T' && ch === 'd' ? DIAMOND_TREE : OBJECT[form];
+  }
 
   const flame = `<path d="M-4 50C10 22 34 34 48 24c16-8 34 2 56 26-22 24-40 34-56 26C34 66 10 78-4 50z" fill="#f2601d"/>
     <path d="M0 50c14-15 28-8 42-14 14-5 26 2 44 14-18 12-30 19-44 14C28 58 14 65 0 50z" fill="#ffc23d"/>
@@ -220,11 +240,18 @@
       <path d="M8 34q10-10 20 0t20 0M52 58q10-10 20 0t20 0M12 82q10-10 20 0t20 0" fill="none" stroke="#9bdcf2" stroke-width="5" stroke-linecap="round"/>`;
   }
 
+  /** 鑽石底座：菱形凹槽。填滿後發亮，四角的燈也會亮，鑽石蓋住中間時仍看得出來。 */
+  const baseArt = (filled) => `<rect x="5" y="5" width="90" height="90" rx="12" fill="#33425f"/>
+    <rect x="11" y="11" width="78" height="78" rx="8" fill="${filled ? '#a9d4ff' : '#566a92'}"/>
+    <path d="M32 26h36l17 19-35 38-35-38z" fill="${filled ? '#e8f5ff' : '#1f2a42'}" stroke="${filled ? '#fff' : '#a9bce0'}" stroke-width="4" stroke-linejoin="round"${filled ? '' : ' stroke-dasharray="9 6"'}/>
+    <g fill="${filled ? '#ffe45c' : '#1f2a42'}" stroke="#33425f" stroke-width="2"><circle cx="17" cy="17" r="6"/><circle cx="83" cy="17" r="6"/><circle cx="17" cy="83" r="6"/><circle cx="83" cy="83" r="6"/></g>`;
+
   function floorArt(ch, down) {
     if (ch === '.') return '';
     if (ch === '*') return goal;
     if (ch === '~') return waterArt(down);
     if (ch === 'M') return monsterDoor(down);
+    if (ch === 'o') return baseArt(down);
     const c = COLOR[ch.toLowerCase()];
     const mark = `<g fill="${c.dark}">${c.mark}</g>`;
     if (E.isPlate(ch)) {
@@ -279,7 +306,7 @@
         const f = level.floor[y][x];
         const o = level.objects[y][x];
         const pressed = E.isPlate(f) && state.pieces.some((p) => p.alive && p.x === x && p.y === y);
-        const down = pressed || (f === '~' && !E.isWater(level, state.filled, x, y)) || (E.isDoor(f) && !E.isShut(level, state.open, x, y));
+        const down = pressed || (f === 'o' && state.pieces.some((p) => p.alive && p.form === 'd' && p.x === x && p.y === y)) || (f === '~' && !E.isWater(level, state.filled, x, y)) || (E.isDoor(f) && !E.isShut(level, state.open, x, y));
         ground += `<g transform="translate(${x * 100} ${y * 100})"><rect class="tile${(x + y) % 2 ? ' odd' : ''}" width="100" height="100"/>${
           floorArt(f, down)}${o === '#' ? OBJECT[o] : ''}</g>`;
       }
@@ -304,6 +331,8 @@
     svg.querySelector('.effects').innerHTML =
       options.attacks?.length ? `<g class="flash">${options.attacks.map(attackArt).join('')}</g>` : ''; // 換新節點，動畫才會重播
 
+    const bases = E.countBases(level, state.pieces);
+    const dark = bases.filled < bases.total; // 雷射還沒啟動
     const layer = svg.querySelector('.pieces');
     const old = new Map([...layer.children].map((n) => [n.dataset.key, n]));
     for (const p of state.pieces) {
@@ -316,7 +345,7 @@
         node.innerHTML = pieceArt(p) + (E.isHero(p.form) ? SHIELD : ''); // 平常藏起來，有護盾才顯示
         layer.append(node);
       }
-      node.setAttribute('class', `piece${p.form === options.active ? ' active' : ''}${state.shielded.includes(p.id) ? ' shielded' : ''}${p.alive ? '' : p.sunk ? ' sunk' : ' gone'}`);
+      node.setAttribute('class', `piece${p.form === options.active ? ' active' : ''}${state.shielded.includes(p.id) ? ' shielded' : ''}${dark && E.isLaser(p.form) ? ' dark' : ''}${p.alive ? '' : p.sunk ? ' sunk' : ' gone'}`);
       node.style.transform = `translate(${p.x * 100}px, ${p.y * 100}px)`;
     }
     for (const node of old.values()) node.remove();

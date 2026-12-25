@@ -75,6 +75,7 @@ header {
 @keyframes fade { 40% { opacity: 1; } to { opacity: 0; } }
 .piece .shield { opacity: 0; transition: opacity .2s; }
 .piece.shielded .shield { opacity: 1; }
+.piece.dark { filter: grayscale(.65) brightness(.75); }
 .piece.sunk { opacity: .5; pointer-events: none; }
 .piece.gone { opacity: 0; pointer-events: none; }
 

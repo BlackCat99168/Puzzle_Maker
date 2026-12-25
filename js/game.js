@@ -42,7 +42,7 @@
     return null;
   }
 
-  const nameOf = (ch) => E.HERO_NAMES[ch] || MONSTERS[ch] || (E.isMirror(ch) ? '鏡子' : ch === 'T' ? '樹叢' : ch === 's' ? '石塊' : E.isLaser(ch) ? '雷射發射器' : '水晶');
+  const nameOf = (ch) => E.HERO_NAMES[ch] || MONSTERS[ch] || (E.isMirror(ch) ? '鏡子' : ch === 'T' ? '樹叢' : ch === 's' ? '石塊' : ch === 'd' ? '鑽石' : E.isLaser(ch) ? '雷射發射器' : '水晶');
 
   /** 剛才那一步死掉的英雄和怪物，例如 ['哥布林被火龍燒死']。 */
   function deaths(game) {
@@ -71,6 +71,9 @@
       fences: level.fences,
       openDoors: Object.keys(state.open).filter((c) => state.open[c] && level.floor.join('').includes(c.toUpperCase())).map((c) => c.toUpperCase()),
       crystals: alive.filter((p) => p.form !== p.ch && p.form === 'c').map((p) => ({ x: p.x, y: p.y, was: p.ch })),
+      ...(alive.some((p) => p.form === 'T' && p.ch === 'd') && {
+        diamondTrees: alive.filter((p) => p.form === 'T' && p.ch === 'd').map((p) => ({ x: p.x, y: p.y })),
+      }),
       shielded: alive.filter((p) => state.shielded.includes(p.id)).map((p) => ({ x: p.x, y: p.y, hero: p.ch })),
       sunkenMirrors: state.pieces.filter((p) => p.sunk).map((p) => ({ x: p.x, y: p.y, was: p.ch })),
       ...(beams.length && {
