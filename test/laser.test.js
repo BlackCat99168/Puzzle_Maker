@@ -72,14 +72,22 @@ test('紅光打開的門，放開壓力板也不會關上', () => {
   assert.equal(run(lv, '2r1r1r2r').lost, false, '紅光打開的門不會再關上');
 });
 
-test('綠光：走進牆壁；離開光之後只能走到不是牆的格子', () => {
+test('綠光：走進牆壁；在牆裡沒有綠光就卡住，連旁邊的空地也走不過去', () => {
   assert.deepEqual(after(['F1##.'], '1r1r1r'), ['F.##1']);
   assert.equal(after(['F1T.'], '1r'), null);
   assert.equal(after(['.1#.'], '1r'), null);
   const out = level(['.....', '..#..', '.F1#.', '..#..']);
   assert.ok(run(out, '1u'), '出發時被照到就能進牆');
-  assert.ok(run(out, '1u1u'), '在牆裡沒有光，仍然能走到空地');
+  for (const d of 'udlr') assert.equal(run(out, `1u1${d}`), null, `在牆裡沒有光，不能往 ${d} 走`);
   assert.equal(run(level(['..#..', '..#..', '.F1..']), '1u1u'), null, '沒有光就不能再走進另一面牆');
+});
+test('卡在牆裡的隊友搬不動；綠光再照到就能走', () => {
+  const warrior = (s) => { const p = s.pieces.find((q) => q.ch === '1'); return [p.x, p.y]; };
+  assert.deepEqual(warrior(run(level(['.....', '..#..', '.F1..', '..5..']), '1u5r')), [2, 1], '詩人帶不走');
+  assert.deepEqual(warrior(run(level(['...', '.2.', '.#.', 'F1.']), '1u2u')), [1, 2], '盜賊拉不走');
+  const lv = level(['.....', '2....', '..#..', 'F.1..']);
+  assert.equal(run(lv, '1u1u'), null);
+  assert.deepEqual(warrior(run(lv, '1u2d2u1u')), [2, 1], '盜賊把發射器拉到同一列，戰士就能走出來');
 });
 test('綠光：被照到的水晶能推進牆裡，沒照到的不行；石塊不受影響', () => {
   const inWall = (objects) => run(level(objects), '1r')?.pieces.find((p) => p.ch !== '1' && p.ch !== 'F').x;
