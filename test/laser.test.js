@@ -95,27 +95,32 @@ test('牆裡不會被怪物攻擊，牆裡的怪物也打不到外面', () => {
   assert.equal(s.lost, false);
 });
 
-test('黃光：推不動才打碎，任何能移動的東西都會碎', () => {
-  assert.deepEqual(after(['J1s.'], '1r'), ['J.1s'], '推得動就推');
-  for (const ch of ['s', 'c', 'e', 'A']) {
-    assert.deepEqual(after([`J1${ch}`], '1r'), ['J1.'], ch);
-    assert.deepEqual(after([`J2${ch}.`], '2r'), ['J2..'], ch);
+test('黃光：正前方任何能移動的東西都會打碎，推得動也一樣，自己不動', () => {
+  for (const h of '123456') {
+    for (const ch of ['s', 'c', 'e', 'A', 'g']) {
+      assert.deepEqual(after([`J.${h}${ch}..`], `${h}r`), [`J.${h}...`], h + ch);
+    }
   }
+  assert.deepEqual(after(['J1cc.'], '1r'), ['J1.c.'], '只打碎最近的一個');
+  assert.deepEqual(after(['J.1.c.'], '1r'), ['J..1c.'], '沒有緊鄰就照平常走');
+  assert.deepEqual(after(['J3.c'], '3r'), ['Jc.3'], '沒有緊鄰就照樣交換');
+  assert.deepEqual(after(['J6T'], '6r'), ['J6c'], '樹叢打不碎，照樣變化');
   assert.equal(after(['J2T.'], '2r'), null);
   assert.equal(after(['.2s.'], '2r'), null);
-  assert.deepEqual(after(['J5s#'], '5r'), ['J5.#']);
   assert.equal(after(['J1s'], '1r', undefined, { v: ['.x'], h: [] }), null);
 });
-test('黃光：打碎怪物會打開怪物門，打碎英雄算失敗；法師先交換，德魯伊先變化', () => {
+test('黃光優先於青光、橘光和詩人的能量場', () => {
+  assert.deepEqual(after(['J.2c..P'], '2r'), ['J.2...P']);
+  assert.deepEqual(after(['J.4c..Y'], '4r'), ['J.4...Y']);
+  assert.deepEqual(after(['J..5c..', '..c....'], '5r'), ['J..5...', '..c....'], '詩人沒有走，能量場就沒有作用');
+});
+test('黃光：打碎怪物會打開怪物門，打碎英雄算失敗', () => {
   const s = run(level(['J2g.'], ['...M']), '2r');
   assert.equal(s.open.m, true);
   assert.equal(s.lost, false);
   const game = G.create(level(['J23.']));
   assert.equal(G.act(game, '2r'), null);
   assert.deepEqual([G.describe(game).status, G.describe(game).deaths], ['lost', ['法師被打碎']]);
-  assert.deepEqual(after(['J3s'], '3r'), ['Js3']);
-  assert.deepEqual(after(['J6c'], '6r'), ['J6T']);
-  assert.deepEqual(after(['J6s'], '6r'), ['J6.']);
 });
 
 test('青光：任何英雄都能推一個物件，戰士仍然推整排', () => {

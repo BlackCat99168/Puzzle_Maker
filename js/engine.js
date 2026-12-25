@@ -448,7 +448,7 @@
     return new Set([...target.values()].map(String)).size === target.size ? target : null;
   }
 
-  /** 正前方會被黃光裡的英雄打碎的東西：任何可以移動的東西，但不包含自己的分身。 */
+  /** 正前方會被黃光裡的英雄打碎的東西：任何可以移動的東西，但不包含自己的分身。打碎優先於推、交換、變化和其他移動。 */
   function breakable(level, state, light, at, hero, dir) {
     const [dx, dy] = DIRS[dir];
     const found = light.get(hero.id)?.y && at(hero.x + dx, hero.y + dy);
@@ -479,6 +479,8 @@
     const at = locate(level, pieces);
     const unlocked = doorAhead(level, state, light, hero, dir);
     if (unlocked) return { unlocked };
+    const smashed = breakable(level, state, light, at, hero, dir);
+    if (smashed) return { smashed };
     const fenced = (x, y) => hasFence(level, edgeOf(level, x, y, dx, dy)); // 從 (x, y) 往前的邊
     const front = at(hero.x + dx, hero.y + dy);
     const reachable = front && !fenced(hero.x, hero.y) && fits(level, state.open, light, hero, front.x, front.y);
@@ -506,7 +508,7 @@
       return { bumped: front };
     }
     const target = push(level, state, light, at, hero, dir, refused);
-    if (!target) return { smashed: breakable(level, state, light, at, hero, dir) };
+    if (!target) return {};
     if (hero.form === '2') { // 盜賊：正後方的東西和他走一樣遠；他傳送時，則補到他原本的位置
       const behind = at(hero.x - dx, hero.y - dy);
       const steps = strideOf(light, at, hero, dir).steps || 1;
@@ -594,12 +596,14 @@
       });
     };
     if (heroChar === '5') {
-      const target = dance(level, state, light, twins, dir, refused);
-      apply({ target });
-      for (const bard of twins.filter((p) => !target.has(p.id))) {
+      const leaders = []; // 撞開門或打碎東西的詩人自己不動，能量場也就沒有作用
+      for (const bard of twins) {
         const unlocked = doorAhead(level, state, light, bard, dir);
-        apply({ unlocked, smashed: !unlocked && breakable(level, state, light, locate(level, pieces), bard, dir) });
+        const smashed = !unlocked && breakable(level, state, light, locate(level, pieces), bard, dir);
+        if (unlocked || smashed) apply({ unlocked, smashed });
+        else leaders.push(bard);
       }
+      apply({ target: dance(level, { ...state, pieces }, light, leaders, dir, refused) });
     } else {
       for (const { id } of twins) {
         const hero = pieces.find((p) => p.id === id);

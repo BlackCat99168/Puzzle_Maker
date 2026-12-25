@@ -127,7 +127,7 @@
   const LASER = {
     r: { fill: '#e5352b', dark: '#7d120c', mark: '開', name: '撞開關著的門' },
     g: { fill: '#22b04b', dark: '#0d5a23', mark: '穿', name: '走進牆壁' },
-    y: { fill: '#f7d416', dark: '#7a6200', mark: '碎', name: '打碎推不動的東西' },
+    y: { fill: '#f7d416', dark: '#7a6200', mark: '碎', name: '打碎正前方的東西' },
     c: { fill: '#19c3de', dark: '#0a5e6d', mark: '力', name: '能推一個東西' },
     p: { fill: '#a44bf0', dark: '#4d1484', mark: '傳', name: '沿著光傳送，浮在水上' },
     o: { fill: '#ff8a1c', dark: '#8a3f00', mark: '跳', name: '一次走兩格' },
