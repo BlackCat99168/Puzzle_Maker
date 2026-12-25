@@ -16,7 +16,8 @@
   const DEATHS = {
     fire: ['被火龍燒死了', '每走一步，火龍都會朝面向噴火。'],
     goblin: ['被哥布林擊殺了', '每走一步，哥布林都會攻擊上下左右相鄰的格子。'],
-    water: ['掉進水裡了', '在水上沒有護盾就會淹死；護盾每一步都要重新得到。'],
+    water: ['掉進水裡了', '在水上沒有護盾或紫光就會淹死；護盾每一步都要重新得到。'],
+    smash: ['被打碎了', '站在黃光裡的英雄，往前走就會打碎正前方的東西。'],
     door: ['被門壓住了', '壓力板鬆開時，門會關上。'],
   };
   const KEYS = {
@@ -171,6 +172,7 @@
     $('give-up').textContent = result ? '查看解答' : '放棄，查看解答';
     images = state.won || state.lost ? [] : E.reflections(level, state);
     B.draw(board, level, state, { active, attacks, guides: images });
+    $('play-lasers').innerHTML = B.laserLegend(state);
     $('play-name').textContent = level.name || '未命名關卡';
     if (solution) { // 英雄和操作的按鈕都藏起來了
       $('result').hidden = true;

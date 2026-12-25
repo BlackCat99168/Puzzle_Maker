@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>搬運英雄關卡編輯器</title>
-<meta name="claude:search" content="搬運英雄關卡編輯器：設計並試玩推箱子謎題的網頁工具。在設計介面用畫筆擺放戰士、盜賊、法師、祭司、詩人、德魯伊、哥布林、火龍、水晶、鏡子、門、怪物門、壓力板、牆壁、樹叢、水、鐵柵欄與終點，再切到試玩介面操作六位英雄。Sokoban level editor for hero puzzles, with a light drafting view and a dark play view.">
+<meta name="claude:search" content="搬運英雄關卡編輯器：設計並試玩推箱子謎題的網頁工具。在設計介面用畫筆擺放戰士、盜賊、法師、祭司、詩人、德魯伊、哥布林、火龍、水晶、石塊、鏡子、雷射、門、怪物門、壓力板、牆壁、樹叢、水、鐵柵欄與終點，再切到試玩介面操作六位英雄。Sokoban level editor for hero puzzles, with a light drafting view and a dark play view.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#e4f2ee">
 <link rel="manifest" href="manifest.webmanifest">
@@ -32,6 +32,9 @@
     <div id="facings" class="swatches" role="group" aria-label="火龍的面向"></div>
     <p class="hint">鏡子朝向</p>
     <div id="mirrors" class="swatches" role="group" aria-label="鏡子的朝向"></div>
+    <p class="hint">雷射的效果與方向</p>
+    <div id="laser-colors" class="swatches" role="group" aria-label="雷射的效果"></div>
+    <div id="laser-dirs" class="swatches" role="group" aria-label="雷射的方向"></div>
     <p class="hint">壓力板與門的顏色</p>
     <div id="colors" class="swatches" role="group" aria-label="壓力板與門的顏色"></div>
   </section>
@@ -44,7 +47,7 @@
       <button id="clear" type="button">清空</button>
     </div>
     <div class="frame"><svg id="edit-board" class="board" tabindex="0" role="application" aria-label="設計棋盤，方向鍵移動游標，空白鍵放置，Shift 加方向鍵切換該側的鐵柵欄"></svg></div>
-    <p class="hint">拖曳可連續放置，右鍵清除。鐵柵欄要點在格子的邊上，沿著邊拖曳可以畫一整排。按工具旁的按鍵可以快速切換，再按一次 D 或 R 會轉動火龍或鏡子，C 換顏色，P 試玩。</p>
+    <p class="hint">拖曳可連續放置，右鍵清除。鐵柵欄要點在格子的邊上，沿著邊拖曳可以畫一整排。按工具旁的按鍵可以快速切換，再按一次 D、R 或 L 會轉動火龍、鏡子或雷射，C 換顏色，P 試玩。</p>
   </section>
 
   <aside>
@@ -93,6 +96,7 @@
       <div class="row"></div>
     </div>
   </div>
+  <p id="play-lasers"></p>
   <div id="heroes" role="group" aria-label="選擇英雄"></div>
   <div class="moves">
     <button id="play-undo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M5 10h9a5 5 0 0 1 0 10h-3"/></svg>回到上一步</button>

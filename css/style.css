@@ -61,6 +61,7 @@ header {
 #play-board .piece.active, #watch-board .piece.active { filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 5px #fff); }
 .field { pointer-events: none; }
 .field rect { fill: #9b3fe0; fill-opacity: .24; stroke: #7a22c4; stroke-width: 6; stroke-dasharray: 22 12; }
+.beams { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .threats rect { fill: #f2601d; opacity: .16; }
 .effects, .guides { pointer-events: none; }
 .guides { fill: none; stroke: #0b7fd6; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
@@ -94,6 +95,10 @@ aside { gap: 24px; }
 .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .swatches button { padding: 4px; display: grid; place-items: center; }
 .swatches svg { width: 30px; height: 30px; }
+#laser-colors { grid-template-columns: repeat(6, 1fr); margin-bottom: 6px; }
+#play-lasers { grid-area: lasers; margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; font-size: 15px; }
+#play-lasers:empty { display: none; }
+#play-lasers i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 50%; }
 #issues li { padding: 8px 12px; border-radius: 8px; background: var(--panel); font-size: 15px; }
 #issues li + li { margin-top: 6px; }
 #issues .error { color: var(--bad); font-weight: 700; }
@@ -109,7 +114,7 @@ aside { gap: 24px; }
 /* 整頁剛好一個螢幕高：標題、英雄和按鍵先佔位，剩下的空間全部給地圖，不用捲動。 */
 body:is([data-mode="play"], [data-mode="watch"]) { display: flex; flex-direction: column; min-height: 0; height: 100vh; height: 100dvh; }
 #play {
-  flex: 1; display: grid; grid-template: "bar" auto "author" auto "frame" minmax(120px, 1fr) "heroes" auto "moves" auto "hint" auto / minmax(0, 1fr);
+  flex: 1; display: grid; grid-template: "bar" auto "author" auto "lasers" auto "frame" minmax(120px, 1fr) "heroes" auto "moves" auto "hint" auto / minmax(0, 1fr);
   row-gap: 12px; width: 100%; max-width: 1000px; margin: auto; min-height: 0; padding: 12px max(2.5vw, 12px);
 }
 #play .bar { grid-area: bar; flex-wrap: nowrap; }
@@ -154,10 +159,11 @@ body:is([data-mode="play"], [data-mode="watch"]) #toast { bottom: auto; top: 72p
 @media (orientation: landscape) and (max-height: 520px) {
   body:is([data-mode="play"], [data-mode="watch"]) header { padding-block: 4px; }
   #play {
-    grid-template: "frame bar" auto "frame author" auto "frame heroes" 1fr "frame moves" auto / minmax(0, 1fr) minmax(0, 340px);
+    grid-template: "frame bar" auto "frame author" auto "frame lasers" auto "frame heroes" 1fr "frame moves" auto / minmax(0, 1fr) minmax(0, 340px);
     gap: 6px 14px; max-width: none; padding-block: 6px;
   }
   #heroes { align-content: center; }
+  #play-lasers { gap: 0 10px; font-size: 12px; line-height: 1.4; }
 }
 #result {
   position: absolute; display: grid; gap: 10px; justify-items: center; text-align: center; max-width: 90%;

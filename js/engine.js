@@ -6,6 +6,8 @@
  *   objects 每列一個字串，物件層： . 無  # 牆壁  T 樹叢  c 水晶  1 戰士  2 盜賊  3 法師  4 祭司  5 詩人  6 德魯伊
  *           g 哥布林  ^ v < > 火龍（符號就是面向）
  *           q e z x 鏡子，鏡面朝左上、右上、左下、右下（和鍵盤上的位置一樣）
+ *           s 石塊  大寫字母（T 除外）是雷射發射器，每種顏色四個字母，依序朝上、右、下、左：
+ *           紅 ABCD  綠 EFGH  黃 IJKL  青 MNOP  紫 QRSU  橘 VWXY
  *   fences  鐵柵欄，放在兩格之間的邊上（. 無  x 有）；舊關卡可以沒有這個欄位
  *     v[y][x] 在 (x, y) 與 (x+1, y) 之間的直邊，共 高 列、每列 寬-1 個
  *     h[y][x] 在 (x, y) 與 (x, y+1) 之間的橫邊，共 高-1 列、每列 寬 個
@@ -27,11 +29,17 @@
   const DRAGONS = { '^': 'up', v: 'down', '<': 'left', '>': 'right' };
   const MIRRORS = { q: ['left', 'up'], e: ['right', 'up'], z: ['left', 'down'], x: ['right', 'down'] }; // 鏡面看得到的兩個方向
   const FLOOR_CHARS = '.*rybpRYBPM~';
-  const OBJECT_CHARS = '.#Tc123456g^v<>qezx';
+  const LASER_COLORS = ['r', 'g', 'y', 'c', 'p', 'o'];
+  const LASERS = Object.fromEntries([...'ABCDEFGHIJKLMNOPQRSUVWXY'].map((ch, i) =>
+    [ch, { color: LASER_COLORS[Math.floor(i / 4)], dir: ['up', 'right', 'down', 'left'][i % 4] }]));
+  const OBJECT_CHARS = `.#Tc123456g^v<>qezxs${Object.keys(LASERS).join('')}`;
 
   const isHero = (ch) => ch in HEROES;
   const isMonster = (ch) => ch === 'g' || ch in DRAGONS;
   const isMirror = (ch) => ch in MIRRORS;
+  const isLaser = (ch) => ch in LASERS;
+  /** 鏡子照不到、德魯伊變不了、也不受雷射影響的東西。 */
+  const isOpaque = (ch) => ch === 's' || isLaser(ch);
   const isSolid = (ch) => ch === '#' || ch === 'T';
   const isPlate = (ch) => COLORS.includes(ch);
   const isDoor = (ch) => ch === 'M' || COLORS.includes(ch.toLowerCase()) && !isPlate(ch);
@@ -167,8 +175,8 @@
    *           sunk 為 true 是沉在水裡的鏡子：alive 是 false，不影響水面上的一切，form 保留朝向。
    *           規則上它只反射同樣在水裡的東西；目前沒有東西會留在水裡，所以 reflections 不處理
    *           ch 是原本的身分，form 是現在的樣子；德魯伊會讓兩者不同，規則一律看 form
-   *           death 是死因：'fire'、'goblin'、'door' 或 'water'
-   *   open    各顏色的門與怪物門（m）是否開著
+   *           death 是死因：'fire'、'goblin'、'door'、'water' 或 'smash'（被黃光裡的英雄打碎）
+   *   open    各顏色的門與怪物門（m）是否開著；被紅光永久打開的門另外記成 'x,y': true
    *   filled  已經被填成地面的水 ['x,y']
    *   attacks 這一步打到目標的攻擊，格式見 findAttacks
    *   shielded 這一步得到護盾的英雄 [piece id]，見 findShields；下一步結算時會重新計算，不影響之後的發展
@@ -218,8 +226,11 @@
 
   function isShut(level, open, x, y) {
     const floor = level.floor[y][x];
-    return isDoor(floor) && !open[floor.toLowerCase()];
+    return isDoor(floor) && !open[floor.toLowerCase()] && !open[`${x},${y}`];
   }
+
+  /** 被紅光永久打開的門，['x,y']。 */
+  const unlockedDoors = (open) => Object.keys(open).filter((key) => key.includes(','));
 
   const dirOf = (dx, dy) => Object.keys(DIRS).find((dir) => DIRS[dir][0] === dx && DIRS[dir][1] === dy);
 
@@ -254,10 +265,12 @@
   const isDeep = (level, state, x, y) => isWater(level, state.filled, x, y) &&
     !state.pieces.some((p) => p.sunk && p.x === x && p.y === y);
 
+  const isWall = (level, x, y) => level.objects[y][x] === '#';
+
   /** 牆壁、樹叢、關著的門與地圖外面都會擋住移動和法師的視線。at 是 locate 的查詢函式。 */
   function isBlocked(level, open, at, x, y) {
     if (y < 0 || x < 0 || y >= heightOf(level) || x >= widthOf(level)) return true;
-    return level.objects[y][x] === '#' || at(x, y)?.form === 'T' || isShut(level, open, x, y);
+    return isWall(level, x, y) || at(x, y)?.form === 'T' || isShut(level, open, x, y);
   }
 
   /**
@@ -274,7 +287,7 @@
     const isSafe = (p) => isHero(p.form) &&
       (p.form === '4' || Object.values(DIRS).some(([dx, dy]) => at(p.x + dx, p.y + dy)?.form === '4'));
     for (const p of pieces) {
-      if (!p.alive || !isMonster(p.form)) continue;
+      if (!p.alive || !isMonster(p.form) || isWall(level, p.x, p.y)) continue; // 牆裡的怪物打不到外面
       const dragon = p.form in DRAGONS;
       for (const dir of dragon ? [DRAGONS[p.form]] : Object.keys(DIRS)) {
         let heading = dir;
@@ -314,22 +327,166 @@
     return [...new Set([...saved, ...pieces.filter((p) => p.alive && p.form === '4').map((p) => p.id)])];
   }
 
+  // ---------- 雷射 ----------
+
+  /**
+   * 所有發射器此刻的光線：[{ color, from: piece id, cells: [[x, y, dir]], path: [[x, y]] }]。
+   * cells 是照得到的格子，由近到遠，dir 是光在那一格的行進方向；path 從發射器經過每面鏡子到終點，給畫面用。
+   * 光線穿過牆壁、樹叢、水晶、英雄、怪物、鐵柵欄和水面，碰到鏡面轉彎；石塊、發射器、鏡子背面、關著的門和地圖邊緣會擋住。
+   * 光的路徑可以倒著走，所以繞一圈只會回到發射器，不會沒完沒了。
+   */
+  function findBeams(level, pieces, open, at = locate(level, pieces)) {
+    const beams = [];
+    for (const p of pieces) {
+      if (!p.alive || !isLaser(p.form)) continue;
+      const { color, dir } = LASERS[p.form];
+      const cells = [];
+      const path = [[p.x, p.y]];
+      let heading = dir;
+      let { x, y } = p;
+      for (;;) {
+        const nx = x + DIRS[heading][0];
+        const ny = y + DIRS[heading][1];
+        if (nx < 0 || ny < 0 || nx >= widthOf(level) || ny >= heightOf(level) || isShut(level, open, nx, ny)) break;
+        const found = at(nx, ny);
+        if (found && isOpaque(found.form)) break;
+        const next = found && isMirror(found.form) ? bounce(found.form, heading) : heading;
+        if (!next) break;
+        x = nx;
+        y = ny;
+        heading = next;
+        if (found && isMirror(found.form)) path.push([x, y]);
+        else cells.push([x, y, heading]);
+      }
+      const end = path.at(-1);
+      if (end[0] !== x || end[1] !== y) path.push([x, y]);
+      beams.push({ color, from: p.id, cells, path });
+    }
+    return beams;
+  }
+
+  const NO_LIGHT = new Map();
+
+  /**
+   * 哪些東西被照到：piece id -> { 顏色: [{ dir, first, last }] }，first 和 last 是那道光的兩端 [x, y]。
+   * 只有英雄、怪物和水晶會得到效果。
+   */
+  function findLight(level, pieces, open) {
+    if (!pieces.some((p) => p.alive && isLaser(p.form))) return NO_LIGHT;
+    const at = locate(level, pieces);
+    const light = new Map();
+    for (const { color, cells } of findBeams(level, pieces, open, at)) {
+      for (const [x, y, dir] of cells) {
+        const p = at(x, y);
+        if (!p || !(isHero(p.form) || isMonster(p.form) || p.form === 'c')) continue;
+        if (!light.has(p.id)) light.set(p.id, {});
+        (light.get(p.id)[color] ||= []).push({ dir, first: cells[0], last: cells.at(-1) });
+      }
+    }
+    return light;
+  }
+
+  /**
+   * 一個東西往 dir 移動時會怎麼走：{ steps, to }。
+   * 平常 steps 是 1；橘光是 2，直接跳過中間那格。
+   * 紫光讓順著光或逆著光走的東西傳送到光的那一端，這時 steps 是 0。正前方緊鄰東西或已經在那一端，就照平常走。
+   */
+  function strideOf(light, at, p, dir) {
+    const [dx, dy] = DIRS[dir];
+    const lit = light.get(p.id);
+    const ahead = lit?.p && at(p.x + dx, p.y + dy);
+    if (lit?.p && (!ahead || ahead.form === 'T')) {
+      for (const beam of lit.p) {
+        const end = beam.dir === dir ? beam.last : beam.dir === dirOf(-dx, -dy) ? beam.first : null;
+        if (end && (end[0] !== p.x || end[1] !== p.y)) return { steps: 0, to: [end[0], end[1]] };
+      }
+    }
+    const steps = lit?.o ? 2 : 1;
+    return { steps, to: [p.x + dx * steps, p.y + dy * steps] };
+  }
+
+  /** 不管有沒有別的東西，(x, y) 的地形是不是容得下 p。被綠光照到的東西可以進到牆裡。 */
+  function fits(level, open, light, p, x, y) {
+    if (y < 0 || x < 0 || y >= heightOf(level) || x >= widthOf(level) || isShut(level, open, x, y)) return false;
+    return !isWall(level, x, y) || Boolean(light.get(p.id)?.g);
+  }
+
+  /**
+   * 英雄往前走，需要時推動前面的東西。回傳 piece id -> [x, y]，走不動就回傳 null。
+   * 戰士推得動相連的整排；被青光照到的其他英雄只推得動一個。被推的東西至少和推它的走一樣遠，自己被照到也可能走得更遠。
+   * 推不了東西的英雄可以用橘光跳過中間的東西，但落點要空著。
+   */
+  function push(level, state, light, at, hero, dir, refused) {
+    const [dx, dy] = DIRS[dir];
+    const limit = hero.form === '1' ? Infinity : light.get(hero.id)?.c ? 1 : 0;
+    const target = new Map();
+    const row = [{ p: hero, least: 1 }];
+    for (const { p, least } of row) { // 迴圈中會繼續加入被推到的東西
+      let { steps, to } = strideOf(light, at, p, dir);
+      if (steps && steps < least) {
+        steps = least;
+        to = [p.x + dx * steps, p.y + dy * steps];
+      }
+      if (!fits(level, state.open, light, p, ...to)) return null;
+      if (steps === 1 && hasFence(level, edgeOf(level, p.x, p.y, dx, dy))) return null;
+      if (!steps && at(...to)) return null;
+      for (let i = 1; i <= steps; i++) {
+        const x = p.x + dx * i;
+        const y = p.y + dy * i;
+        const landing = i === steps;
+        const found = at(x, y);
+        if (!found || row.some((r) => r.p === found)) continue;
+        const pushable = limit > 0 && found.form !== 'T' && found.form !== hero.form;
+        if (!landing && (!pushable || isWall(level, x, y))) continue; // 跳過去
+        if (!pushable || row.length > limit) return null;
+        row.push({ p: found, least: steps });
+      }
+      target.set(p.id, to);
+    }
+    const [x, y] = target.get(hero.id);
+    if (refused.has(hero.id) && isDeep(level, state, x, y)) return null;
+    return new Set([...target.values()].map(String)).size === target.size ? target : null;
+  }
+
+  /** 正前方會被黃光裡的英雄打碎的東西：任何可以移動的東西，但不包含自己的分身。打碎優先於推、交換、變化和其他移動。 */
+  function breakable(level, state, light, at, hero, dir) {
+    const [dx, dy] = DIRS[dir];
+    const found = light.get(hero.id)?.y && at(hero.x + dx, hero.y + dy);
+    return found && found.form !== 'T' && found.form !== hero.form && fits(level, state.open, light, hero, found.x, found.y) &&
+      !hasFence(level, edgeOf(level, hero.x, hero.y, dx, dy)) ? found : null;
+  }
+
+  /** 被紅光照到的英雄正前方有關著的門，就回傳它的 'x,y'。 */
+  function doorAhead(level, state, light, hero, dir) {
+    const [dx, dy] = DIRS[dir];
+    const x = hero.x + dx;
+    const y = hero.y + dy;
+    return light.get(hero.id)?.r && level.floor[y]?.[x] && isShut(level, state.open, x, y) &&
+      !hasFence(level, edgeOf(level, hero.x, hero.y, dx, dy)) ? `${x},${y}` : null;
+  }
+
+  // ---------- 行動 ----------
+
   /**
    * 一位英雄往一個方向行動時，各個物件會怎麼變。
-   * 回傳 { target, bumped }：target 是 piece id -> [x, y]，bumped 是被德魯伊撞到的東西。
+   * 回傳 { target, bumped, smashed, unlocked }：target 是 piece id -> [x, y]，bumped 是被德魯伊撞到的東西，
+   * smashed 是被打碎的東西，unlocked 是被紅光打開的門 'x,y'；沒有的就省略。
    * 同一位英雄的分身各走各的，不會互相推或拉。refused 是從地面走進水裡會得不到護盾的英雄 id，他們不走進去。
+   * light 是這一步開始時的光，見 findLight。
    */
-  function act(level, state, pieces, hero, dir, refused) {
+  function act(level, state, light, pieces, hero, dir, refused) {
     const [dx, dy] = DIRS[dir];
     const at = locate(level, pieces);
-    const blocked = (x, y) => isBlocked(level, state.open, at, x, y);
+    const unlocked = doorAhead(level, state, light, hero, dir);
+    if (unlocked) return { unlocked };
+    const smashed = breakable(level, state, light, at, hero, dir);
+    if (smashed) return { smashed };
     const fenced = (x, y) => hasFence(level, edgeOf(level, x, y, dx, dy)); // 從 (x, y) 往前的邊
-    const nx = hero.x + dx;
-    const ny = hero.y + dy;
-    const wet = refused.has(hero.id) && isDeep(level, state, nx, ny);
-    const target = new Map();
+    const front = at(hero.x + dx, hero.y + dy);
+    const reachable = front && !fenced(hero.x, hero.y) && fits(level, state.open, light, hero, front.x, front.y);
+    const strong = light.get(hero.id)?.c && reachable && front.form !== 'T'; // 青光裡，緊鄰的東西改用推的
 
-    if (hero.form === '3') {
+    if (hero.form === '3' && !strong && !isWall(level, hero.x, hero.y)) {
       // 法師：和前方直線上第一個物件交換；前方沒有物件就走一步。
       // 魔法可以穿越鐵柵欄，走路不行。魔法碰到鏡面會轉彎，碰到鏡子背面就和鏡子交換。
       let { x, y } = hero;
@@ -338,59 +495,56 @@
       while (heading && !found) {
         x += DIRS[heading][0];
         y += DIRS[heading][1];
-        if (blocked(x, y)) break;
+        if (isBlocked(level, state.open, at, x, y)) break;
         found = at(x, y);
         const next = found && isMirror(found.form) && bounce(found.form, heading);
         if (next) { heading = next; found = undefined; }
       }
-      if (found) {
-        if (found !== hero) target.set(hero.id, [x, y]).set(found.id, [hero.x, hero.y]);
-      } else if (!wet && !blocked(nx, ny) && !at(nx, ny) && !fenced(hero.x, hero.y)) {
-        target.set(hero.id, [nx, ny]);
-      }
-    } else if (hero.form === '6' && !fenced(hero.x, hero.y) && at(nx, ny) && !isShut(level, state.open, nx, ny)) {
+      if (found) return found === hero ? {} : { target: new Map([[hero.id, [x, y]], [found.id, [hero.x, hero.y]]]) };
+    }
+    if (hero.form === '6' && !strong && reachable && !isMirror(front.form) && !isOpaque(front.form)) {
       // 德魯伊：撞到東西時自己不動，把它變成水晶，再撞一次恢復原狀。普通水晶則會變成樹叢。
-      // 鏡子不是活物，不會變，只會擋路。
-      const found = at(nx, ny);
-      return { target, bumped: isMirror(found.form) ? null : found };
-    } else {
-      // 戰士：推動前方相連的整排物件。其他英雄不能推。任何一個要跨過鐵柵欄，整排就不動。
-      let x = nx;
-      let y = ny;
-      const row = [hero];
-      while (!blocked(x, y) && at(x, y)) { row.push(at(x, y)); x += dx; y += dy; }
-      const canGo = !wet && !blocked(x, y) && !row.some((p) => fenced(p.x, p.y)) &&
-        (row.length === 1 || (hero.form === '1' && row.every((p) => p === hero || p.form !== '1')));
-      if (canGo) {
-        for (const p of row) target.set(p.id, [p.x + dx, p.y + dy]);
-        if (hero.form === '2') {
-          const behind = at(hero.x - dx, hero.y - dy);
-          if (behind && behind.form !== 'T' && behind.form !== '2' && !fenced(behind.x, behind.y)) target.set(behind.id, [hero.x, hero.y]);
-        }
+      // 鏡子、石塊和發射器不是活物，不會變，只會擋路。
+      return { bumped: front };
+    }
+    const target = push(level, state, light, at, hero, dir, refused);
+    if (!target) return {};
+    if (hero.form === '2') { // 盜賊：正後方的東西和他走一樣遠；他傳送時，則補到他原本的位置
+      const behind = at(hero.x - dx, hero.y - dy);
+      const steps = strideOf(light, at, hero, dir).steps || 1;
+      if (behind && behind.form !== 'T' && behind.form !== '2' && !target.has(behind.id) && !fenced(behind.x, behind.y)) {
+        const to = [behind.x + dx * steps, behind.y + dy * steps];
+        const taken = at(...to);
+        const free = (!taken || target.has(taken.id)) && ![...target.values()].some(([x, y]) => x === to[0] && y === to[1]);
+        if (free && fits(level, state.open, light, behind, ...to)) target.set(behind.id, to);
       }
     }
-    return { target, bumped: null };
+    return { target };
   }
 
   /**
-   * 詩人：能量場內的東西各自跟著走一格，被擋住的留在原地。詩人自己走不動時，能量場沒有作用。
+   * 詩人：能量場內的東西各自跟著走一格，被擋住的留在原地；被橘光或紫光照到的東西照那道光的方式走。
+   * 詩人自己走不動時，能量場沒有作用。
    * 有分身時所有能量場同時作用，在重疊處的東西也只走一格；分身靠自己走，不會被別的能量場帶動。
    */
-  function dance(level, state, bards, dir, refused) {
+  function dance(level, state, light, bards, dir, refused) {
     const [dx, dy] = DIRS[dir];
     const at = locate(level, state.pieces);
-    const blocked = (x, y) => isBlocked(level, state.open, at, x, y);
-    let leaders = bards.filter((p) => !(refused.has(p.id) && isDeep(level, state, p.x + dx, p.y + dy)));
+    let leaders = bards.filter((p) => !(refused.has(p.id) && isDeep(level, state, ...strideOf(light, at, p, dir).to)));
     for (;;) {
       const target = new Map();
+      const claimed = new Set();
       const inField = state.pieces.filter((p) => p.alive && p.form !== 'T' && (p.form !== '5' || leaders.includes(p)) &&
         leaders.some((b) => Math.abs(p.x - b.x) <= FIELD && Math.abs(p.y - b.y) <= FIELD));
       inField.sort((a, b) => (b.x - a.x) * dx + (b.y - a.y) * dy); // 前面的先走，後面的才知道有沒有空位
       for (const p of inField) {
-        const x = p.x + dx;
-        const y = p.y + dy;
-        const ahead = !blocked(x, y) && at(x, y);
-        if (!blocked(x, y) && !hasFence(level, edgeOf(level, p.x, p.y, dx, dy)) && (!ahead || target.has(ahead.id))) target.set(p.id, [x, y]);
+        const { steps, to } = strideOf(light, at, p, dir);
+        if (!fits(level, state.open, light, p, ...to) || claimed.has(String(to))) continue;
+        if (steps === 1 && hasFence(level, edgeOf(level, p.x, p.y, dx, dy))) continue;
+        const there = at(...to);
+        if (there && !target.has(there.id)) continue;
+        target.set(p.id, to);
+        claimed.add(String(to));
       }
       const walking = leaders.filter((b) => target.has(b.id));
       if (walking.length === leaders.length) return target;
@@ -400,78 +554,95 @@
 
   /**
    * 英雄往一個方向行動，同一位英雄的分身會一起動。回傳新的狀態；如果什麼都沒動就回傳 null。
-   * 先讓大家都走走看；有人從地面走進水裡卻得不到護盾，就讓他不走進去，再重來一次。
-   * 已經浮在水上的不攔，走到得不到護盾的地方就會淹死。
+   * 先讓大家都走走看；有人從地面走進水裡卻得不到護盾，也沒有紫光，就讓他不走進去，再重來一次。
+   * 已經浮在水上的不攔，走到浮不起來的地方就會淹死。
    */
   function move(level, state, heroChar, dir) {
     if (state.won || state.lost) return null;
+    const light = findLight(level, state.pieces, state.open);
     const refused = new Set();
     const isAfloat = (p) => isWater(level, state.filled, p.x, p.y);
     for (;;) {
-      const pieces = arrange(level, state, heroChar, dir, refused);
-      if (pieces === state.pieces) return null;
+      const { pieces, unlocked } = arrange(level, state, light, heroChar, dir, refused);
+      if (pieces === state.pieces && !unlocked.length) return null;
       const drowning = pieces.filter((p, i) => p.form === heroChar && p.alive && !refused.has(p.id) && !isAfloat(state.pieces[i]) &&
         (p.x !== state.pieces[i].x || p.y !== state.pieces[i].y) && isDeep(level, state, p.x, p.y));
       const shielded = drowning.length ? findShields(pieces, findAttacks(level, pieces, state.open)) : [];
-      const more = drowning.filter((p) => !shielded.includes(p.id));
-      if (!more.length) return settle(level, state, pieces);
+      const lit = drowning.length ? findLight(level, pieces, state.open) : NO_LIGHT;
+      const more = drowning.filter((p) => !shielded.includes(p.id) && !lit.get(p.id)?.p);
+      if (!more.length) return settle(level, state, pieces, unlocked);
       for (const p of more) refused.add(p.id);
     }
   }
 
-  /** 英雄行動後，怪物攻擊之前，所有東西的位置；什麼都沒動就回傳原本的 pieces。 */
-  function arrange(level, state, heroChar, dir, refused) {
+  /**
+   * 英雄行動後，怪物攻擊之前的 { pieces, unlocked }：所有東西的位置，和這一步被紅光打開的門。
+   * 沒有東西改變時，pieces 就是原本的那一個。
+   */
+  function arrange(level, state, light, heroChar, dir, refused) {
     const [dx, dy] = DIRS[dir];
     const twins = state.pieces.filter((p) => p.form === heroChar && p.alive);
     twins.sort((a, b) => (b.x - a.x) * dx + (b.y - a.y) * dy); // 前面的先走，才會讓出空位
     let { pieces } = state;
-    const apply = (target, bumped) => {
-      if (!target.size && !bumped) return;
+    const doors = [];
+    const apply = ({ target, bumped, smashed, unlocked }) => {
+      if (unlocked) doors.push(unlocked);
+      if (!target?.size && !bumped && !smashed) return;
       pieces = pieces.map((p) => {
         if (p === bumped) return { ...p, form: p.form !== p.ch ? p.ch : p.ch === 'c' ? 'T' : 'c' };
-        const to = target.get(p.id);
+        if (p === smashed) return { ...p, alive: false, death: 'smash' };
+        const to = target?.get(p.id);
         return to ? { ...p, x: to[0], y: to[1] } : p;
       });
     };
     if (heroChar === '5') {
-      apply(dance(level, state, twins, dir, refused));
+      const leaders = []; // 撞開門或打碎東西的詩人自己不動，能量場也就沒有作用
+      for (const bard of twins) {
+        const unlocked = doorAhead(level, state, light, bard, dir);
+        const smashed = !unlocked && breakable(level, state, light, locate(level, pieces), bard, dir);
+        if (unlocked || smashed) apply({ unlocked, smashed });
+        else leaders.push(bard);
+      }
+      apply({ target: dance(level, { ...state, pieces }, light, leaders, dir, refused) });
     } else {
       for (const { id } of twins) {
         const hero = pieces.find((p) => p.id === id);
         if (hero.form !== heroChar) continue; // 剛被後面的分身變成水晶
-        const { target, bumped } = act(level, state, pieces, hero, dir, refused);
-        apply(target, bumped);
+        apply(act(level, state, light, pieces, hero, dir, refused));
       }
     }
-    return pieces;
+    return { pieces, unlocked: doors };
   }
 
-  /** 東西都就定位之後，結算這一步：怪物攻擊、落水、門。 */
-  function settle(level, state, moved) {
+  /** 東西都就定位之後，結算這一步：怪物攻擊、落水、門。unlocked 是這一步被紅光打開的門。 */
+  function settle(level, state, moved, unlocked = []) {
     // 1. 移動完，所有怪物同時攻擊，所以互相打得到的怪物會同歸於盡。這時門還是移動前的狀態。
     const movedAt = locate(level, moved);
     const attacks = findAttacks(level, moved, state.open, movedAt).filter((a) => a.hits.length || a.saved.length);
     const death = new Map(attacks.flatMap((a) => a.hits.map((id) => [id, a.kind])));
     const fought = !death.size ? moved
       : moved.map((p) => (death.has(p.id) ? { ...p, alive: false, death: death.get(p.id) } : p));
-    // 2. 有護盾的英雄浮在水面上，其他東西都會沉下去：水晶把水填成地面；英雄和怪物淹死，鏡子沉在水裡，水都還在。
+    // 2. 有護盾的英雄和被紫光照到的東西浮在水面上，其他東西都會沉下去：水晶和石塊把水填成地面；
+    //    英雄和怪物淹死，鏡子沉在水裡，發射器熄滅消失，水都還在。
     //    落在沉著的鏡子上時，那面鏡子會碎掉。
     const shielded = findShields(fought, attacks);
     let { filled } = state;
-    const sinks = (p) => p.alive && !shielded.includes(p.id) && isWater(level, state.filled, p.x, p.y);
+    const light = findLight(level, moved, state.open);
+    const sinks = (p) => p.alive && !shielded.includes(p.id) && isWater(level, state.filled, p.x, p.y) && !light.get(p.id)?.p;
     const splashes = new Set(fought.filter(sinks).map((p) => `${p.x},${p.y}`));
     const settled = !splashes.size ? fought : fought.map((p) => {
       const cell = `${p.x},${p.y}`;
       if (p.sunk && splashes.has(cell)) return { ...p, sunk: false };
       if (!sinks(p)) return p;
-      if (p.form === 'c') filled = [...filled, cell];
+      if (p.form === 'c' || p.form === 's') filled = [...filled, cell];
       return { ...p, alive: false, death: 'water', ...(isMirror(p.form) && { sunk: true }) };
     });
     // 3. 再更新門；門關上時，格子裡的東西都會被壓壞。
-    const doors = openDoors(level, settled, settled === moved ? movedAt : undefined);
+    const forced = Object.fromEntries([...unlockedDoors(state.open), ...unlocked].map((cell) => [cell, true]));
+    const doors = { ...openDoors(level, settled, settled === moved ? movedAt : undefined), ...forced };
     const crushed = settled.some((p) => p.alive && isShut(level, doors, p.x, p.y));
     const pieces = !crushed ? settled : settled.map((p) => (p.alive && isShut(level, doors, p.x, p.y) ? { ...p, alive: false, death: 'door' } : p));
-    const open = crushed ? openDoors(level, pieces) : doors; // 最後一隻怪物可能是被門壓死的
+    const open = crushed ? { ...openDoors(level, pieces), ...forced } : doors; // 最後一隻怪物可能是被門壓死的
     const lost = pieces.some((p) => isHero(p.ch) && !p.alive);
     return { pieces, open, filled, attacks, shielded, lost, won: isWon(level, pieces) };
   }
@@ -485,7 +656,7 @@
    *
    * 每面鏡子只反射離它最近的一個東西：距離是 L，就從另一個方向送出去，走滿 L 格。途中碰到其他鏡面會
    * 轉彎，各段加起來仍是 L 格。牆壁、樹叢、關著的門、鏡子背面和別的東西都會擋住，就算那個東西這次也會
-   * 被反射走；鐵柵欄不會。兩邊等距各有一個東西時，彼此擋住。
+   * 被反射走；鐵柵欄不會。石塊和雷射發射器不會被反射，對鏡子來說等同牆壁。兩邊等距各有一個東西時，彼此擋住。
    * 有不同的東西要落在同一格，也算被擋住。
    */
   function reflections(level, state) {
@@ -499,7 +670,7 @@
         let length = 1;
         while (!wall(mirror.x + ax * length, mirror.y + ay * length) && !at(mirror.x + ax * length, mirror.y + ay * length)) length++;
         const seen = !wall(mirror.x + ax * length, mirror.y + ay * length) && at(mirror.x + ax * length, mirror.y + ay * length);
-        return seen && !isMirror(seen.form) ? [{ seen, length, heading: dirOf(-ax, -ay) }] : [];
+        return seen && !isMirror(seen.form) && !isOpaque(seen.form) ? [{ seen, length, heading: dirOf(-ax, -ay) }] : [];
       });
       const nearest = Math.min(...views.map((v) => v.length));
       for (const { seen, length, heading: inward } of views.filter((v) => v.length === nearest)) {
@@ -600,6 +771,7 @@
 
   const HERO_NAMES = { 1: '戰士', 2: '盜賊', 3: '法師', 4: '祭司', 5: '詩人', 6: '德魯伊' };
   const COLOR_NAMES = { r: '紅', y: '黃', b: '藍', p: '紫' };
+  const LASER_NAMES = { r: '紅', g: '綠', y: '黃', c: '青', p: '紫', o: '橘' };
 
   /** 回傳 [{ level: 'error' | 'warning', text }]。error 代表無法試玩。 */
   function check(level) {
@@ -611,16 +783,17 @@
     const goals = countGoals(level);
     if (!heroes) add('error', '還沒有放置英雄。');
     if (state.pieces.some((p) => isShut(level, state.open, p.x, p.y))) {
-      add('error', '有英雄、怪物、水晶或鏡子一開始就卡在關著的門裡。');
+      add('error', '有東西一開始就卡在關著的門裡。');
     }
     if (goals < heroes) add('warning', `有 ${heroes} 位英雄，但只有 ${goals} 個終點，無法通關。`);
     if (heroes && goals > heroes && !state.pieces.some((p) => isMirror(p.ch))) { // 有鏡子就可能複製出更多英雄
       add('warning', `有 ${goals} 個終點，但只有 ${heroes} 位英雄，無法站滿，不能通關。`);
     }
+    const red = state.pieces.some((p) => LASERS[p.ch]?.color === 'r'); // 紅光撞得開沒有壓力板的門
     for (const c of COLORS) {
       const plate = floor.includes(c);
       const door = floor.includes(c.toUpperCase());
-      if (door && !plate) add('warning', `${COLOR_NAMES[c]}門沒有對應的壓力板，永遠不會打開。`);
+      if (door && !plate && !red) add('warning', `${COLOR_NAMES[c]}門沒有對應的壓力板，永遠不會打開。`);
       if (plate && !door) add('warning', `${COLOR_NAMES[c]}壓力板沒有對應的門。`);
     }
     if (floor.includes('M') && state.open.m) add('warning', '場上沒有怪物，怪物門一開始就是開的。');
@@ -633,8 +806,8 @@
   }
 
   return {
-    GAME, MIN_SIZE, MAX_SIZE, MAX_MOVES, FIELD, COLORS, COLOR_NAMES, HEROES, HERO_NAMES, DRAGONS, MIRRORS, DIRS, INTERACT,
-    isHero, isMonster, isMirror, isSolid, isPlate, isDoor, widthOf, heightOf,
-    createLevel, place, erase, setFence, edgeOf, hasFence, resize, parseLevel, start, isWater, findAttacks, move, reflections, interact, encodeMove, replay, checkProof, check,
+    GAME, MIN_SIZE, MAX_SIZE, MAX_MOVES, FIELD, COLORS, COLOR_NAMES, HEROES, HERO_NAMES, DRAGONS, MIRRORS, LASERS, LASER_COLORS, LASER_NAMES, DIRS, INTERACT,
+    isHero, isMonster, isMirror, isLaser, isSolid, isPlate, isDoor, widthOf, heightOf,
+    createLevel, place, erase, setFence, edgeOf, hasFence, resize, parseLevel, start, isWater, isShut, unlockedDoors, findAttacks, findBeams, move, reflections, interact, encodeMove, replay, checkProof, check,
   };
 });
