@@ -171,7 +171,7 @@
    *   open    各顏色的門與怪物門（m）是否開著
    *   filled  已經被填成地面的水 ['x,y']
    *   attacks 這一步打到目標的攻擊，格式見 findAttacks
-   *   shielded 這一步得到護盾的英雄 [piece id]，見 findShields；下一步結算時會重新計算
+   *   shielded 這一步得到護盾的英雄 [piece id]，見 findShields；下一步結算時會重新計算，不影響之後的發展
    *   lost    是否有英雄死亡
    */
   function start(level) {
@@ -248,10 +248,10 @@
   const isWater = (level, filled, x, y) => level.floor[y]?.[x] === '~' && !filled.includes(`${x},${y}`);
 
   /**
-   * 沒有護盾的英雄不會自己走進水裡，但走得上沉著的鏡子：鏡子會碎掉，英雄會淹死。
-   * 有護盾的可以走上水面；走到之後沒有再得到護盾，一樣會淹死。
+   * 沒有護盾就不會自己走進去的水。沉著的鏡子不算，英雄走得上去：鏡子會碎掉，沒有護盾的英雄會淹死。
+   * 走到之後能不能得到護盾，要等這一步的東西都就定位才知道，見 move。
    */
-  const refusesWater = (level, state, hero, x, y) => isWater(level, state.filled, x, y) && !state.shielded.includes(hero.id) &&
+  const isDeep = (level, state, x, y) => isWater(level, state.filled, x, y) &&
     !state.pieces.some((p) => p.sunk && p.x === x && p.y === y);
 
   /** 牆壁、樹叢、關著的門與地圖外面都會擋住移動和法師的視線。at 是 locate 的查詢函式。 */
@@ -317,16 +317,16 @@
   /**
    * 一位英雄往一個方向行動時，各個物件會怎麼變。
    * 回傳 { target, bumped }：target 是 piece id -> [x, y]，bumped 是被德魯伊撞到的東西。
-   * 同一位英雄的分身各走各的，不會互相推或拉。
+   * 同一位英雄的分身各走各的，不會互相推或拉。refused 是走進水裡得不到護盾的英雄 id，他們不走進去。
    */
-  function act(level, state, pieces, hero, dir) {
+  function act(level, state, pieces, hero, dir, refused) {
     const [dx, dy] = DIRS[dir];
     const at = locate(level, pieces);
     const blocked = (x, y) => isBlocked(level, state.open, at, x, y);
     const fenced = (x, y) => hasFence(level, edgeOf(level, x, y, dx, dy)); // 從 (x, y) 往前的邊
     const nx = hero.x + dx;
     const ny = hero.y + dy;
-    const wet = refusesWater(level, state, hero, nx, ny);
+    const wet = refused.has(hero.id) && isDeep(level, state, nx, ny);
     const target = new Map();
 
     if (hero.form === '3') {
@@ -376,11 +376,11 @@
    * 詩人：能量場內的東西各自跟著走一格，被擋住的留在原地。詩人自己走不動時，能量場沒有作用。
    * 有分身時所有能量場同時作用，在重疊處的東西也只走一格；分身靠自己走，不會被別的能量場帶動。
    */
-  function dance(level, state, bards, dir) {
+  function dance(level, state, bards, dir, refused) {
     const [dx, dy] = DIRS[dir];
     const at = locate(level, state.pieces);
     const blocked = (x, y) => isBlocked(level, state.open, at, x, y);
-    let leaders = bards.filter((p) => !refusesWater(level, state, p, p.x + dx, p.y + dy));
+    let leaders = bards.filter((p) => !(refused.has(p.id) && isDeep(level, state, p.x + dx, p.y + dy)));
     for (;;) {
       const target = new Map();
       const inField = state.pieces.filter((p) => p.alive && p.form !== 'T' && (p.form !== '5' || leaders.includes(p)) &&
@@ -398,9 +398,27 @@
     }
   }
 
-  /** 英雄往一個方向行動，同一位英雄的分身會一起動。回傳新的狀態；如果什麼都沒動就回傳 null。 */
+  /**
+   * 英雄往一個方向行動，同一位英雄的分身會一起動。回傳新的狀態；如果什麼都沒動就回傳 null。
+   * 先讓大家都走走看；有人走進水裡卻得不到護盾，就讓他不走進去，再重來一次。
+   */
   function move(level, state, heroChar, dir) {
     if (state.won || state.lost) return null;
+    const refused = new Set();
+    for (;;) {
+      const pieces = arrange(level, state, heroChar, dir, refused);
+      if (pieces === state.pieces) return null;
+      const drowning = pieces.filter((p, i) => p.form === heroChar && p.alive && !refused.has(p.id) &&
+        (p.x !== state.pieces[i].x || p.y !== state.pieces[i].y) && isDeep(level, state, p.x, p.y));
+      const shielded = drowning.length ? findShields(pieces, findAttacks(level, pieces, state.open)) : [];
+      const more = drowning.filter((p) => !shielded.includes(p.id));
+      if (!more.length) return settle(level, state, pieces);
+      for (const p of more) refused.add(p.id);
+    }
+  }
+
+  /** 英雄行動後，怪物攻擊之前，所有東西的位置；什麼都沒動就回傳原本的 pieces。 */
+  function arrange(level, state, heroChar, dir, refused) {
     const [dx, dy] = DIRS[dir];
     const twins = state.pieces.filter((p) => p.form === heroChar && p.alive);
     twins.sort((a, b) => (b.x - a.x) * dx + (b.y - a.y) * dy); // 前面的先走，才會讓出空位
@@ -414,16 +432,16 @@
       });
     };
     if (heroChar === '5') {
-      apply(dance(level, state, twins, dir));
+      apply(dance(level, state, twins, dir, refused));
     } else {
       for (const { id } of twins) {
         const hero = pieces.find((p) => p.id === id);
         if (hero.form !== heroChar) continue; // 剛被後面的分身變成水晶
-        const { target, bumped } = act(level, state, pieces, hero, dir);
+        const { target, bumped } = act(level, state, pieces, hero, dir, refused);
         apply(target, bumped);
       }
     }
-    return pieces === state.pieces ? null : settle(level, state, pieces);
+    return pieces;
   }
 
   /** 東西都就定位之後，結算這一步：怪物攻擊、落水、門。 */

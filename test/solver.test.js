@@ -23,11 +23,9 @@ test('找出最短解，分得出無解和搜尋不完', () => {
   assert.equal(E.checkProof(two, solve(two).moves), null);
 });
 
-test('同一個盤面有沒有護盾，在有水的關卡算不同的狀態', () => {
-  const lv = level(['>.4...', '......'], ['...~~*', '...~~.']); // 要先走進火線拿到護盾，才能過水
-  const { moves } = solve(lv);
-  assert.equal(moves.length / 2, 5);
-  assert.equal(E.checkProof(lv, moves), null);
+test('走到水上就能得到護盾時，最短解會直接走過去', () => {
+  const lv = level(['>.4...', '......'], ['...~~*', '...~~.']);
+  assert.equal(solve(lv).moves, '4r4r4r');
 });
 
 test('證明過不了時，說明卡在哪一步', () => {
