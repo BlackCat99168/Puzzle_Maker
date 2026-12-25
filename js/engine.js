@@ -429,6 +429,9 @@
     return !isWall(level, x, y) || Boolean(light.get(p.id)?.g);
   }
 
+  /** 在牆裡卻沒有綠光的東西會卡住：英雄不能行動，也沒有誰搬得動它，要等綠光再照到。 */
+  const isStuck = (level, light, p) => isWall(level, p.x, p.y) && !light.get(p.id)?.g;
+
   /**
    * 英雄往前走，需要時推動前面的東西。回傳 piece id -> [x, y]，走不動就回傳 null。
    * 戰士推得動相連的整排；被青光照到的其他英雄只推得動一個。被推的東西至少和推它的走一樣遠，自己被照到也可能走得更遠。
@@ -454,7 +457,7 @@
         const landing = i === steps;
         const found = at(x, y);
         if (!found || row.some((r) => r.p === found)) continue;
-        const pushable = limit > 0 && found.form !== 'T' && found.form !== hero.form;
+        const pushable = limit > 0 && found.form !== 'T' && found.form !== hero.form && !isStuck(level, light, found);
         if (!landing && (!pushable || isWall(level, x, y))) continue; // 跳過去
         if (!pushable || row.length > limit) return null;
         row.push({ p: found, least: steps });
@@ -530,7 +533,7 @@
     if (hero.form === '2') { // 盜賊：正後方的東西和他走一樣遠；他傳送時，則補到他原本的位置
       const behind = at(hero.x - dx, hero.y - dy);
       const steps = strideOf(light, at, hero, dir).steps || 1;
-      if (behind && behind.form !== 'T' && behind.form !== '2' && !target.has(behind.id) && !fenced(behind.x, behind.y)) {
+      if (behind && behind.form !== 'T' && behind.form !== '2' && !isStuck(level, light, behind) && !target.has(behind.id) && !fenced(behind.x, behind.y)) {
         const to = [behind.x + dx * steps, behind.y + dy * steps];
         const taken = at(...to);
         const free = (!taken || target.has(taken.id)) && ![...target.values()].some(([x, y]) => x === to[0] && y === to[1]);
@@ -552,7 +555,7 @@
     for (;;) {
       const target = new Map();
       const claimed = new Set();
-      const inField = state.pieces.filter((p) => p.alive && p.form !== 'T' && (p.form !== '5' || leaders.includes(p)) &&
+      const inField = state.pieces.filter((p) => p.alive && p.form !== 'T' && (p.form !== '5' || leaders.includes(p)) && !isStuck(level, light, p) &&
         leaders.some((b) => Math.abs(p.x - b.x) <= FIELD && Math.abs(p.y - b.y) <= FIELD));
       inField.sort((a, b) => (b.x - a.x) * dx + (b.y - a.y) * dy); // 前面的先走，後面的才知道有沒有空位
       for (const p of inField) {
@@ -599,7 +602,7 @@
    */
   function arrange(level, state, light, heroChar, dir, refused) {
     const [dx, dy] = DIRS[dir];
-    const twins = state.pieces.filter((p) => p.form === heroChar && p.alive);
+    const twins = state.pieces.filter((p) => p.form === heroChar && p.alive && !isStuck(level, light, p));
     twins.sort((a, b) => (b.x - a.x) * dx + (b.y - a.y) * dy); // 前面的先走，才會讓出空位
     let { pieces } = state;
     const doors = [];
