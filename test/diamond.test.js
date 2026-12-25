@@ -25,12 +25,12 @@ function draw(lv, state) {
 }
 const lit = (lv, moves = '') => { const s = run(lv, moves); return E.findBeams(lv, s.pieces, s.open).map((b) => b.cells.length); };
 
-test('鑽石的行為和水晶相同', () => {
+test('除了雷射和底座，鑽石的行為和水晶相同', () => {
   // 每一列都用水晶和鑽石各走一次，結果必須一樣
   const cases = [
     [['1cc..'], '1r'], [['c2..'], '2r'], [['3..c'], '3r'], [['5.c..'], '5r'], [['6c..'], '6r'], [['6c..'], '6r6r'],
     [['1c..'], '1r1r', ['..~.']], [['1c..'], '1r', ['..rR']], [['>c1.'], '1r'], [['...', '...', 'e.c'], '0i'],
-    [['c..1', '....', 'e...'], '0i'], [['W1c#..'], '1r'], [['R1c...'], '1r', ['...~~~']], [['V1c...'], '1r'], [['I1c.'], '1r'],
+    [['c..1', '....', 'e...'], '0i'], [['V1c...'], '1r'], [['I1c.'], '1r'],
     [['#...', '1c..'], '1r', ['....', '..Rr']],
   ];
   for (const [objects, moves, floor] of cases) {
@@ -41,6 +41,18 @@ test('鑽石的行為和水晶相同', () => {
     });
     assert.deepEqual(diamond, crystal, `${objects} ${moves}`);
   }
+});
+
+test('雷射穿不過鑽石和發射器，它們也得不到效果', () => {
+  assert.deepEqual(lit(level(['B..d..'])), [2]);
+  assert.deepEqual(lit(level(['B..c..'])), [5], '水晶照樣穿過');
+  for (const emitter of Object.keys(E.LASERS)) assert.equal(lit(level([`B..${emitter}..`]))[0], 2, emitter);
+  const tree = level(['B..d..', '...6..']);
+  assert.deepEqual(lit(tree, '6u'), [5], '變成樹叢就照得穿');
+  const blocked = (objects, moves, floor) => { const lv = level(objects, floor); return draw(lv, run(lv, moves)); };
+  assert.equal(blocked(['F1d#..'], '1r'), null, '綠光照不到鑽石，推不進牆裡');
+  assert.deepEqual(blocked(['R1d...'], '1r'), ['R.1d..'], '紫光照不到鑽石，只推一格');
+  assert.deepEqual(blocked(['R1..d.'], '1r'), ['R..1d.'], '紫光的終點在鑽石前面');
 });
 
 test('鑽石變成樹叢後，再撞一次變回鑽石', () => {

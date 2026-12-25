@@ -40,7 +40,9 @@
   const isLaser = (ch) => ch in LASERS;
   /** 鏡子照不到、德魯伊變不了、也不受雷射影響的東西。 */
   const isOpaque = (ch) => ch === 's' || isLaser(ch);
-  const isGem = (ch) => ch === 'c' || ch === 'd'; // 水晶和鑽石，差別只在鑽石能填滿底座
+  /** 雷射穿不過去的東西；它們也不會得到雷射的效果。 */
+  const blocksLight = (ch) => isOpaque(ch) || ch === 'd';
+  const isGem = (ch) => ch === 'c' || ch === 'd'; // 水晶和鑽石，差別只在鑽石能填滿底座，而且會擋住雷射
   const isSolid = (ch) => ch === '#' || ch === 'T';
   const isPlate = (ch) => COLORS.includes(ch);
   const isDoor = (ch) => ch === 'M' || COLORS.includes(ch.toLowerCase()) && !isPlate(ch);
@@ -346,7 +348,7 @@
   /**
    * 所有發射器此刻的光線：[{ color, from: piece id, cells: [[x, y, dir]], path: [[x, y]] }]。
    * cells 是照得到的格子，由近到遠，dir 是光在那一格的行進方向；path 從發射器經過每面鏡子到終點，給畫面用。
-   * 光線穿過牆壁、樹叢、水晶、英雄、怪物、鐵柵欄和水面，碰到鏡面轉彎；石塊、發射器、鏡子背面、關著的門和地圖邊緣會擋住。
+   * 光線穿過牆壁、樹叢、水晶、英雄、怪物、鐵柵欄和水面，碰到鏡面轉彎；石塊、鑽石、發射器、鏡子背面、關著的門和地圖邊緣會擋住。
    * 光的路徑可以倒著走，所以繞一圈只會回到發射器，不會沒完沒了。
    * 還有鑽石底座空著時所有發射器都不發光，cells 是空的。
    */
@@ -365,7 +367,7 @@
         const ny = y + DIRS[heading][1];
         if (nx < 0 || ny < 0 || nx >= widthOf(level) || ny >= heightOf(level) || isShut(level, open, nx, ny)) break;
         const found = at(nx, ny);
-        if (found && isOpaque(found.form)) break;
+        if (found && blocksLight(found.form)) break;
         const next = found && isMirror(found.form) ? bounce(found.form, heading) : heading;
         if (!next) break;
         x = nx;
@@ -385,7 +387,7 @@
 
   /**
    * 哪些東西被照到：piece id -> { 顏色: [{ dir, first, last }] }，first 和 last 是那道光的兩端 [x, y]。
-   * 只有英雄、怪物、水晶和鑽石會得到效果。
+   * 只有英雄、怪物和水晶會得到效果。
    */
   function findLight(level, pieces, open) {
     if (!pieces.some((p) => p.alive && isLaser(p.form))) return NO_LIGHT;
@@ -394,7 +396,7 @@
     for (const { color, cells } of findBeams(level, pieces, open, at)) {
       for (const [x, y, dir] of cells) {
         const p = at(x, y);
-        if (!p || !(isHero(p.form) || isMonster(p.form) || isGem(p.form))) continue;
+        if (!p || !(isHero(p.form) || isMonster(p.form) || p.form === 'c')) continue;
         if (!light.has(p.id)) light.set(p.id, {});
         (light.get(p.id)[color] ||= []).push({ dir, first: cells[0], last: cells.at(-1) });
       }
