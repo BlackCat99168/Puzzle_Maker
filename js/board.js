@@ -135,6 +135,9 @@
 
   const shield = '<circle cx="50" cy="50" r="44" fill="#fff6cf" opacity=".75"/><circle cx="50" cy="50" r="44" fill="none" stroke="#e3b341" stroke-width="6"/>';
 
+  /** 有護盾時一直圍著英雄的光圈。 */
+  const SHIELD = '<g class="shield"><circle cx="50" cy="50" r="46" fill="#fff6cf" opacity=".3"/><circle cx="50" cy="50" r="46" fill="none" stroke="#8a5a00" stroke-width="7"/><circle cx="50" cy="50" r="46" fill="none" stroke="#ffd35c" stroke-width="4"/></g>';
+
   /** 打到目標的攻擊特效（受祭司保護時多一圈護盾），畫出來後會自己淡出。 */
   function attackArt({ kind, cells, saved }) {
     const turn = { right: 0, down: 90, left: 180, up: 270 };
@@ -273,10 +276,10 @@
       if (!node) {
         node = document.createElementNS(NS, 'g');
         node.dataset.key = key;
-        node.innerHTML = pieceArt(p);
+        node.innerHTML = pieceArt(p) + (E.isHero(p.form) ? SHIELD : ''); // 平常藏起來，有護盾才顯示
         layer.append(node);
       }
-      node.setAttribute('class', `piece${p.form === options.active ? ' active' : ''}${p.alive ? '' : p.sunk ? ' sunk' : ' gone'}`);
+      node.setAttribute('class', `piece${p.form === options.active ? ' active' : ''}${state.shielded.includes(p.id) ? ' shielded' : ''}${p.alive ? '' : p.sunk ? ' sunk' : ' gone'}`);
       node.style.transform = `translate(${p.x * 100}px, ${p.y * 100}px)`;
     }
     for (const node of old.values()) node.remove();
